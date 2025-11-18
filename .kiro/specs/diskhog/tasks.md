@@ -1,6 +1,6 @@
 # DiskHog 实现任务列表
 
-- [ ] 1. 创建 Xcode 项目和基础结构
+- [x] 1. 创建 Xcode 项目和基础结构
   - 创建新的 macOS App 项目，使用 SwiftUI 和 Swift 语言
   - 配置项目为菜单栏应用（MenuBarExtra）
   - 设置最低系统版本为 macOS 13.0
@@ -8,7 +8,7 @@
   - 配置 App 图标和显示名称为 "DiskHog"
   - _需求: 1.1, 3.1, 3.2, 3.3, 4.1_
 
-- [ ] 2. 实现数据模型层
+- [x] 2. 实现数据模型层
   - 创建 `Models/DiskItem.swift`，定义 DiskItem 结构体，包含 id、name、path、size、isDirectory、children、lastModified 属性
   - 创建 `Models/DiskSnapshot.swift`，定义 DiskSnapshot 结构体，包含 id、date、totalSize、availableSize、topItems 属性
   - 创建 `Models/ChartDataPoint.swift`，定义 ChartDataPoint 结构体用于图表数据
@@ -16,7 +16,7 @@
   - 为所有模型实现 Identifiable 协议
   - _需求: 1.4, 2.2, 6.2_
 
-- [ ] 3. 实现磁盘扫描服务
+- [x] 3. 实现磁盘扫描服务
   - 创建 `Services/DiskScanService.swift` 类
   - 实现 `scanDirectory(at:maxDepth:)` 异步方法，递归扫描目录并返回 DiskItem
   - 实现 `calculateDirectorySize(at:)` 方法，计算目录的总大小
@@ -26,7 +26,7 @@
   - 使用 FileManager 获取文件和目录信息
   - _需求: 6.1, 6.2, 6.3, 6.5_
 
-- [ ] 4. 实现数据存储服务
+- [x] 4. 实现数据存储服务
   - 创建 `Services/StorageService.swift` 类
   - 实现 `saveSnapshot(_:)` 方法，将 DiskSnapshot 保存为 JSON 文件到 `~/Library/Application Support/DiskHog/`
   - 实现 `loadSnapshots()` 方法，从文件系统加载所有快照
@@ -36,7 +36,7 @@
   - 使用 JSONEncoder/JSONDecoder 进行序列化
   - _需求: 2.2, 6.4_
 
-- [ ] 5. 实现图表数据服务
+- [x] 5. 实现图表数据服务
   - 创建 `Services/ChartDataService.swift` 类
   - 实现 `prepareLineChartData(from:)` 方法，将快照数组转换为折线图数据点
   - 实现 `preparePieChartData(from:)` 方法，将快照转换为饼图数据点
@@ -44,7 +44,7 @@
   - 实现文件分类逻辑，根据路径和扩展名判断类别
   - _需求: 2.3, 2.4, 2.5, 2.6_
 
-- [ ] 6. 实现磁盘占用 ViewModel
+- [x] 6. 实现磁盘占用 ViewModel
   - 创建 `ViewModels/DiskUsageViewModel.swift` 类，标记为 @MainActor
   - 添加 @Published 属性：rootItems、currentPath、isLoading、scanProgress、errorMessage
   - 注入 DiskScanService 和 StorageService 依赖
@@ -55,7 +55,7 @@
   - 处理扫描过程中的错误并更新 errorMessage
   - _需求: 1.3, 1.4, 5.1, 5.2, 5.4, 6.3, 6.4_
 
-- [ ] 7. 实现统计 ViewModel
+- [x] 7. 实现统计 ViewModel
   - 创建 `ViewModels/StatisticsViewModel.swift` 类，标记为 @MainActor
   - 添加 @Published 属性：snapshots、selectedChartType、lineChartData、pieChartData
   - 定义 ChartType 枚举（line、pie）
@@ -64,7 +64,7 @@
   - 实现 `switchChartType(_:)` 方法，切换图表类型
   - _需求: 2.1, 2.3, 2.4, 2.5, 2.6_
 
-- [ ] 8. 实现菜单栏应用入口
+- [x] 8. 实现菜单栏应用入口
   - 修改 `DiskHogApp.swift`，使用 MenuBarExtra 创建菜单栏应用
   - 设置菜单栏图标为 "externaldrive.fill" SF Symbol
   - 设置菜单栏标题为 "DiskHog"
@@ -72,7 +72,7 @@
   - 添加应用标语 "Find what's hogging your disk" 到 Info.plist
   - _需求: 1.1, 1.2, 4.1, 4.2, 4.3_
 
-- [ ] 9. 实现磁盘占用列表视图
+- [x] 9. 实现磁盘占用列表视图
   - 创建 `Views/DiskUsageListView.swift`
   - 使用 @StateObject 注入 DiskUsageViewModel
   - 实现导航栏，显示当前路径和返回按钮
@@ -84,7 +84,7 @@
   - 在视图出现时调用 viewModel.startScan()
   - _需求: 1.2, 1.3, 1.4, 1.5, 5.1, 5.2, 5.4, 6.3_
 
-- [ ] 10. 实现磁盘项行组件
+- [x] 10. 实现磁盘项行组件
   - 创建 `Views/DiskItemRow.swift`
   - 接收 DiskItem 和 totalSize 参数
   - 使用 HStack 布局：图标、名称/路径、大小/百分比
@@ -95,7 +95,7 @@
   - 添加点击手势，如果是目录则导航进入
   - _需求: 1.4, 5.1, 5.3_
 
-- [ ] 11. 实现统计图表视图
+- [x] 11. 实现统计图表视图
   - 创建 `Views/StatisticsView.swift`
   - 使用 @StateObject 注入 StatisticsViewModel
   - 实现图表类型切换器（Picker），绑定到 selectedChartType
@@ -106,7 +106,7 @@
   - 在视图出现时调用 viewModel.loadStatistics()
   - _需求: 2.1, 2.3, 2.4, 2.5, 2.6_
 
-- [ ] 12. 实现主内容视图和导航
+- [x] 12. 实现主内容视图和导航
   - 创建 `Views/ContentView.swift` 作为主容器
   - 使用 TabView 或自定义导航，包含两个标签页：磁盘占用、统计
   - 第一个标签页显示 DiskUsageListView
@@ -115,7 +115,7 @@
   - 添加应用标语到视图顶部或关于页面
   - _需求: 1.2, 2.1, 4.2_
 
-- [ ] 13. 实现每日快照自动创建
+- [x] 13. 实现每日快照自动创建
   - 在 DiskHogApp 中添加定时器或使用 NSBackgroundActivityScheduler
   - 检查是否需要创建今日快照（检查最新快照日期）
   - 如果需要，在后台线程执行扫描并创建快照
@@ -123,7 +123,7 @@
   - 调用 StorageService.deleteOldSnapshots(olderThan: 90) 清理旧快照
   - _需求: 2.2_
 
-- [ ] 14. 实现错误处理和日志
+- [x] 14. 实现错误处理和日志
   - 创建 `Models/DiskHogError.swift`，定义错误枚举
   - 实现 LocalizedError 协议，提供中文错误描述
   - 在 DiskScanService 中捕获并抛出适当的错误
@@ -132,7 +132,7 @@
   - 创建简单的日志记录机制（可选，写入文件）
   - _需求: 6.5_
 
-- [ ] 15. 实现权限请求和首次启动体验
+- [-] 15. 实现权限请求和首次启动体验
   - 检测是否有完全磁盘访问权限
   - 如果没有权限，显示引导界面，说明如何授予权限
   - 创建 `Views/WelcomeView.swift`，显示欢迎信息和权限说明
