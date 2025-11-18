@@ -8,7 +8,28 @@
 import SwiftUI
 
 struct ContentView: View {
+    @State private var hasPermission = false
+    @State private var showWelcome = false
+    
     var body: some View {
+        Group {
+            if showWelcome && !hasPermission {
+                WelcomeView(hasPermission: $hasPermission)
+            } else {
+                mainContent
+            }
+        }
+        .onAppear {
+            checkPermissionStatus()
+        }
+        .onChange(of: hasPermission) { newValue in
+            if newValue {
+                showWelcome = false
+            }
+        }
+    }
+    
+    private var mainContent: some View {
         VStack(spacing: 0) {
             // 应用标语头部
             HStack {
@@ -47,6 +68,20 @@ struct ContentView: View {
             }
         }
         .frame(width: 600, height: 800)
+    }
+    
+    /// 检查权限状态
+    private func checkPermissionStatus() {
+        let permissionManager = PermissionManager.shared
+        
+        // 检查是否是首次启动或没有权限
+        if permissionManager.isFirstLaunch() {
+            showWelcome = true
+            hasPermission = permissionManager.hasFullDiskAccess()
+        } else {
+            hasPermission = permissionManager.hasFullDiskAccess()
+            showWelcome = !hasPermission
+        }
     }
 }
 

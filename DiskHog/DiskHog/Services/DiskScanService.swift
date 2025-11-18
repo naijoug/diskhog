@@ -21,13 +21,45 @@ class DiskScanService: ObservableObject {
     private var scannedItemCount = 0
     private var totalItemCount = 0
     
+    // MARK: - 缓存机制
+    
+    /// 扫描缓存，存储已扫描的目录结果
+    private var scanCache: [URL: CachedScanResult] = [:]
+    
+    /// 缓存有效期（5 分钟）
+    private let cacheValidityDuration: TimeInterval = 5 * 60
+    
+    /// 默认扫描深度限制
+    private let defaultMaxDepth = 5
+    
+    /// 批量更新进度的间隔（每 100 个文件）
+    private let progressUpdateInterval = 100
+    
+    /// 缓存的扫描结果
+    private struct CachedScanResult {
+        let item: DiskItem
+        let timestamp: Date
+        
+        /// 检查缓存是否仍然有效
+        func isValid(validityDuration: TimeInterval) -> Bool {
+            return Date().timeIntervalSince(timestamp) < validityDuration
+        }
+    }
+    
     /// 扫描指定目录
     /// - Parameters:
     ///   - url: 要扫描的目录 URL
-    ///   - maxDepth: 最大扫描深度
+    ///   - maxDepth: 最大扫描深度（默认 5 层）
+    ///   - useCache: 是否使用缓存（默认 true）
     /// - Returns: 包含目录结构和大小信息的 DiskItem
-    func scanDirectory(at url: URL, maxDepth: Int = 5) async throws -> DiskItem {
+    func scanDirectory(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskItem {
         Logger.shared.info("开始扫描目录: \(url.path)")
+        
+        // 检查缓存
+        if useCache, let cachedResult = scanCache[url], cachedResult.isValid(validityDuration: cacheValidityDuration) {
+            Logger.shared.info("使用缓存结果: \(url.path)")
+            return cachedResult.item
+        }
         
         isScanning = true
         scanProgress = 0.0
@@ -46,6 +78,10 @@ class DiskScanService: ObservableObject {
         
         do {
             let result = try await scanDirectoryRecursive(at: url, currentDepth: 0, maxDepth: maxDepth)
+            
+            // 缓存结果
+            scanCache[url] = CachedScanResult(item: result, timestamp: Date())
+            
             Logger.shared.info("扫描完成: \(url.path), 大小: \(result.size) 字节")
             return result
         } catch let error as DiskHogError {
@@ -55,6 +91,18 @@ class DiskScanService: ObservableObject {
             Logger.shared.error("扫描失败: \(error.localizedDescription)")
             throw DiskHogError.scanFailed(reason: error.localizedDescription)
         }
+    }
+    
+    /// 清除扫描缓存
+    func clearCache() {
+        scanCache.removeAll()
+        Logger.shared.info("扫描缓存已清除")
+    }
+    
+    /// 清除指定 URL 的缓存
+    func clearCache(for url: URL) {
+        scanCache.removeValue(forKey: url)
+        Logger.shared.info("已清除缓存: \(url.path)")
     }
     
     /// 递归扫描目录的内部实现
@@ -95,9 +143,9 @@ class DiskScanService: ObservableObject {
                         childItems.append(childItem)
                         totalSize += childItem.size
                         
-                        // 更新进度（每扫描 100 个项目更新一次）
+                        // 批量更新进度（每扫描 100 个项目更新一次）
                         scannedItemCount += 1
-                        if scannedItemCount % 100 == 0 {
+                        if scannedItemCount % progressUpdateInterval == 0 {
                             scanProgress = min(0.95, Double(scannedItemCount) / Double(max(totalItemCount, 1000)))
                         }
                     } catch let error as DiskHogError {

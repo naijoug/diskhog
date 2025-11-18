@@ -159,9 +159,12 @@ class DiskUsageViewModel: ObservableObject {
         
         do {
             if let currentItem = currentPath.last {
+                // 清除当前目录的缓存以强制重新扫描
+                scanService.clearCache(for: currentItem.path)
+                
                 // 刷新当前目录
                 Logger.shared.info("刷新目录: \(currentItem.path.path)")
-                let refreshedItem = try await scanService.scanDirectory(at: currentItem.path, maxDepth: 5)
+                let refreshedItem = try await scanService.scanDirectory(at: currentItem.path, maxDepth: 5, useCache: false)
                 
                 // 更新路径中的项目
                 if let index = currentPath.firstIndex(where: { $0.id == currentItem.id }) {
@@ -169,7 +172,8 @@ class DiskUsageViewModel: ObservableObject {
                 }
                 Logger.shared.info("目录刷新成功")
             } else {
-                // 刷新根目录
+                // 清除所有缓存并刷新根目录
+                scanService.clearCache()
                 await startScan()
             }
         } catch let error as DiskHogError {

@@ -27,9 +27,11 @@ class ChartDataService {
     
     /// 将快照数组转换为折线图数据点
     /// - Parameter snapshots: 磁盘快照数组
-    /// - Returns: 折线图数据点数组
+    /// - Returns: 折线图数据点数组（超过 90 天时进行采样）
     func prepareLineChartData(from snapshots: [DiskSnapshot]) -> [ChartDataPoint] {
-        return snapshots.map { snapshot in
+        let sortedSnapshots = snapshots.sorted { $0.date < $1.date }
+        
+        let dataPoints = sortedSnapshots.map { snapshot in
             let usedSpace = snapshot.totalSize - snapshot.availableSize
             return ChartDataPoint(
                 date: snapshot.date,
@@ -37,7 +39,41 @@ class ChartDataService {
                 category: nil
             )
         }
-        .sorted { $0.date < $1.date }
+        
+        // 如果数据点超过 90 个，进行采样以优化性能
+        if dataPoints.count > 90 {
+            return sampleDataPoints(dataPoints, targetCount: 90)
+        }
+        
+        return dataPoints
+    }
+    
+    /// 对数据点进行采样，减少数据量
+    /// - Parameters:
+    ///   - dataPoints: 原始数据点数组
+    ///   - targetCount: 目标数据点数量
+    /// - Returns: 采样后的数据点数组
+    private func sampleDataPoints(_ dataPoints: [ChartDataPoint], targetCount: Int) -> [ChartDataPoint] {
+        guard dataPoints.count > targetCount else {
+            return dataPoints
+        }
+        
+        let interval = Double(dataPoints.count) / Double(targetCount)
+        var sampledPoints: [ChartDataPoint] = []
+        
+        for i in 0..<targetCount {
+            let index = Int(Double(i) * interval)
+            if index < dataPoints.count {
+                sampledPoints.append(dataPoints[index])
+            }
+        }
+        
+        // 确保包含最后一个数据点
+        if let lastPoint = dataPoints.last, sampledPoints.last?.id != lastPoint.id {
+            sampledPoints.append(lastPoint)
+        }
+        
+        return sampledPoints
     }
     
     /// 将快照转换为饼图数据点

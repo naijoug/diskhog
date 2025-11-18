@@ -133,18 +133,29 @@ struct DiskUsageListView: View {
     
     /// 磁盘项目列表
     private var diskItemsList: some View {
-        List {
-            ForEach(currentItems.sorted { $0.size > $1.size }) { item in
-                DiskItemRow(
-                    item: item,
-                    totalSize: totalSize,
-                    onNavigate: { item in
-                        viewModel.navigateToItem(item)
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(currentItems.sorted { $0.size > $1.size }) { item in
+                    DiskItemRow(
+                        item: item,
+                        totalSize: totalSize,
+                        onNavigate: { item in
+                            viewModel.navigateToItem(item)
+                        }
+                    )
+                    .padding(.horizontal)
+                    .padding(.vertical, 4)
+                    
+                    if item.id != currentItems.last?.id {
+                        Divider()
+                            .padding(.leading, 48)
                     }
-                )
+                }
             }
         }
-        .listStyle(.plain)
+        .refreshable {
+            await viewModel.refreshData()
+        }
     }
     
     /// 加载视图
