@@ -36,6 +36,7 @@ struct DiskItemRow: View {
             Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill")
                 .foregroundColor(item.isDirectory ? .blue : .gray)
                 .font(.title3)
+                .accessibilityHidden(true)
             
             // 名称和路径
             VStack(alignment: .leading, spacing: 4) {
@@ -69,6 +70,11 @@ struct DiskItemRow: View {
                 onNavigate?(item)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(item.isDirectory ? "文件夹" : "文件")：\(item.name)")
+        .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
+        .accessibilityHint(item.isDirectory ? "双击进入此文件夹" : "")
+        .accessibilityAddTraits(item.isDirectory ? [.isButton] : [])
     }
     
     // MARK: - Helper Methods

@@ -20,6 +20,7 @@ struct WelcomeView: View {
                 Image(systemName: "externaldrive.fill")
                     .font(.system(size: 64))
                     .foregroundColor(.blue)
+                    .accessibilityLabel("DiskHog 应用图标")
                 
                 Text("欢迎使用 DiskHog")
                     .font(.title)
@@ -30,6 +31,8 @@ struct WelcomeView: View {
                     .foregroundColor(.secondary)
             }
             .padding(.top, 32)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("欢迎使用 DiskHog，查找占用磁盘空间的文件")
             
             Divider()
                 .padding(.horizontal)
@@ -40,10 +43,12 @@ struct WelcomeView: View {
                     Image(systemName: "lock.shield.fill")
                         .font(.title2)
                         .foregroundColor(.orange)
+                        .accessibilityLabel("权限图标")
                     
                     VStack(alignment: .leading, spacing: 4) {
                         Text("需要完全磁盘访问权限")
-                            .font(.headline)
+                            .font(.body)
+                            .fontWeight(.semibold)
                         
                         Text("DiskHog 需要访问您的文件系统以分析磁盘占用情况。")
                             .font(.body)
@@ -51,6 +56,8 @@ struct WelcomeView: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("需要完全磁盘访问权限。DiskHog 需要访问您的文件系统以分析磁盘占用情况。")
                 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("如何授予权限：")
@@ -65,6 +72,8 @@ struct WelcomeView: View {
                     }
                     .padding(.leading, 8)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("如何授予权限：第一步，点击下方按钮打开系统设置。第二步，在隐私与安全性中选择完全磁盘访问权限。第三步，找到 DiskHog 并启用开关。第四步，返回此应用并点击检查权限。")
             }
             .padding(.horizontal, 24)
             
@@ -82,6 +91,8 @@ struct WelcomeView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
+                .accessibilityLabel("打开系统设置")
+                .accessibilityHint("打开系统设置以授予完全磁盘访问权限")
                 
                 Button(action: checkPermission) {
                     HStack {
@@ -89,6 +100,7 @@ struct WelcomeView: View {
                             ProgressView()
                                 .scaleEffect(0.8)
                                 .frame(width: 16, height: 16)
+                                .accessibilityLabel("正在检查")
                         } else {
                             Image(systemName: "checkmark.circle")
                         }
@@ -100,6 +112,8 @@ struct WelcomeView: View {
                 .buttonStyle(.bordered)
                 .controlSize(.large)
                 .disabled(isCheckingPermission)
+                .accessibilityLabel(isCheckingPermission ? "正在检查权限" : "检查权限")
+                .accessibilityHint("检查是否已授予完全磁盘访问权限")
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -149,6 +163,8 @@ struct PermissionStep: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("第 \(number) 步：\(text)")
     }
 }
 

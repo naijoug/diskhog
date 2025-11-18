@@ -17,9 +17,11 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>$(MARKETING_VERSION)</string>
+	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<string>1</string>
+	<key>CFBundleGetInfoString</key>
+	<string>DiskHog 1.0, Copyright © 2025. All rights reserved.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -27,7 +29,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string></string>
+	<string>Copyright © 2025 DiskHog. All rights reserved.</string>
 	<key>NSHumanReadableDescription</key>
 	<string>Find what's hogging your disk</string>
 	<key>NSPrincipalClass</key>
@@ -37,14 +39,16 @@
 	<key>NSSupportsSuddenTermination</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>DiskHog needs access to scan your disk for space usage analysis.</string>
+	<string>DiskHog 需要访问权限以扫描您的磁盘进行空间使用分析。</string>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>DiskHog needs access to scan your Desktop folder to analyze disk usage.</string>
+	<string>DiskHog 需要访问您的桌面文件夹以分析磁盘使用情况。</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>DiskHog needs access to scan your Documents folder to analyze disk usage.</string>
+	<string>DiskHog 需要访问您的文档文件夹以分析磁盘使用情况。</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>DiskHog needs access to scan your Downloads folder to analyze disk usage.</string>
+	<string>DiskHog 需要访问您的下载文件夹以分析磁盘使用情况。</string>
 	<key>NSFileProviderDomainUsageDescription</key>
-	<string>DiskHog needs access to scan files to analyze disk usage.</string>
+	<string>DiskHog 需要访问文件以分析磁盘使用情况。</string>
+	<key>NSSystemAdministrationUsageDescription</key>
+	<string>DiskHog 需要系统管理权限以完整扫描磁盘空间。</string>
 </dict>
 </plist>

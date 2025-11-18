@@ -23,6 +23,15 @@
 		A1000034000000000000001 /* StatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000035000000000000001 /* StatisticsView.swift */; };
 		A1000036000000000000001 /* SnapshotScheduler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000037000000000000001 /* SnapshotScheduler.swift */; };
 		A1000038000000000000001 /* DiskHogError.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000039000000000000001 /* DiskHogError.swift */; };
+		A1000040000000000000001 /* WelcomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000041000000000000001 /* WelcomeView.swift */; };
+		A1000042000000000000001 /* PermissionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000043000000000000001 /* PermissionManager.swift */; };
+		A1000044000000000000001 /* Logger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000045000000000000001 /* Logger.swift */; };
+		A1000050000000000000001 /* DiskScanServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000051000000000000001 /* DiskScanServiceTests.swift */; };
+		A1000052000000000000001 /* StorageServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000053000000000000001 /* StorageServiceTests.swift */; };
+		A1000054000000000000001 /* ChartDataServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000055000000000000001 /* ChartDataServiceTests.swift */; };
+		A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000057000000000000001 /* DiskUsageViewModelTests.swift */; };
+		A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000059000000000000001 /* StatisticsViewModelTests.swift */; };
+		A1000070000000000000001 /* DiskHogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000071000000000000001 /* DiskHogUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -45,10 +54,35 @@
 		A1000035000000000000001 /* StatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsView.swift; sourceTree = "<group>"; };
 		A1000037000000000000001 /* SnapshotScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotScheduler.swift; sourceTree = "<group>"; };
 		A1000039000000000000001 /* DiskHogError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskHogError.swift; sourceTree = "<group>"; };
+		A1000041000000000000001 /* WelcomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeView.swift; sourceTree = "<group>"; };
+		A1000043000000000000001 /* PermissionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManager.swift; sourceTree = "<group>"; };
+		A1000045000000000000001 /* Logger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Logger.swift; sourceTree = "<group>"; };
+		A1000046000000000000001 /* DiskHogTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiskHogTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000051000000000000001 /* DiskScanServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskScanServiceTests.swift; sourceTree = "<group>"; };
+		A1000053000000000000001 /* StorageServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageServiceTests.swift; sourceTree = "<group>"; };
+		A1000055000000000000001 /* ChartDataServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartDataServiceTests.swift; sourceTree = "<group>"; };
+		A1000057000000000000001 /* DiskUsageViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageViewModelTests.swift; sourceTree = "<group>"; };
+		A1000059000000000000001 /* StatisticsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsViewModelTests.swift; sourceTree = "<group>"; };
+		A1000067000000000000001 /* DiskHogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiskHogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1000071000000000000001 /* DiskHogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskHogUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A0999999000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000047000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000068000000000000001 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -62,6 +96,8 @@
 			isa = PBXGroup;
 			children = (
 				A1000001000000000000002 /* DiskHog */,
+				A1000048000000000000001 /* DiskHogTests */,
+				A1000069000000000000001 /* DiskHogUITests */,
 				A0999997000000000000001 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -70,6 +106,8 @@
 			isa = PBXGroup;
 			children = (
 				A1000000000000000000001 /* DiskHog.app */,
+				A1000046000000000000001 /* DiskHogTests.xctest */,
+				A1000067000000000000001 /* DiskHogUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -107,6 +145,8 @@
 				A1000023000000000000001 /* StorageService.swift */,
 				A1000025000000000000001 /* ChartDataService.swift */,
 				A1000037000000000000001 /* SnapshotScheduler.swift */,
+				A1000043000000000000001 /* PermissionManager.swift */,
+				A1000045000000000000001 /* Logger.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -127,8 +167,29 @@
 				A1000031000000000000001 /* DiskUsageListView.swift */,
 				A1000033000000000000001 /* DiskItemRow.swift */,
 				A1000035000000000000001 /* StatisticsView.swift */,
+				A1000041000000000000001 /* WelcomeView.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		A1000048000000000000001 /* DiskHogTests */ = {
+			isa = PBXGroup;
+			children = (
+				A1000051000000000000001 /* DiskScanServiceTests.swift */,
+				A1000053000000000000001 /* StorageServiceTests.swift */,
+				A1000055000000000000001 /* ChartDataServiceTests.swift */,
+				A1000057000000000000001 /* DiskUsageViewModelTests.swift */,
+				A1000059000000000000001 /* StatisticsViewModelTests.swift */,
+			);
+			path = DiskHogTests;
+			sourceTree = "<group>";
+		};
+		A1000069000000000000001 /* DiskHogUITests */ = {
+			isa = PBXGroup;
+			children = (
+				A1000071000000000000001 /* DiskHogUITests.swift */,
+			);
+			path = DiskHogUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -151,7 +212,73 @@
 			productReference = A1000000000000000000001 /* DiskHog.app */;
 			productType = "com.apple.product-type.application";
 		};
+		A1000049000000000000001 /* DiskHogTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000060000000000000001 /* Build configuration list for PBXNativeTarget "DiskHogTests" */;
+			buildPhases = (
+				A1000061000000000000001 /* Sources */,
+				A1000047000000000000001 /* Frameworks */,
+				A1000062000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000063000000000000001 /* PBXTargetDependency */,
+			);
+			name = DiskHogTests;
+			productName = DiskHogTests;
+			productReference = A1000046000000000000001 /* DiskHogTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A1000072000000000000001 /* DiskHogUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1000073000000000000001 /* Build configuration list for PBXNativeTarget "DiskHogUITests" */;
+			buildPhases = (
+				A1000074000000000000001 /* Sources */,
+				A1000068000000000000001 /* Frameworks */,
+				A1000075000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1000076000000000000001 /* PBXTargetDependency */,
+			);
+			name = DiskHogUITests;
+			productName = DiskHogUITests;
+			productReference = A1000067000000000000001 /* DiskHogUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
+
+/* Begin PBXTargetDependency section */
+		A1000063000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0999996000000000000001 /* DiskHog */;
+			targetProxy = A1000064000000000000001 /* PBXContainerItemProxy */;
+		};
+		A1000076000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0999996000000000000001 /* DiskHog */;
+			targetProxy = A1000077000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXContainerItemProxy section */
+		A1000064000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A0999992000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0999996000000000000001;
+			remoteInfo = DiskHog;
+		};
+		A1000077000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A0999992000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0999996000000000000001;
+			remoteInfo = DiskHog;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXProject section */
 		A0999992000000000000001 /* Project object */ = {
@@ -180,6 +307,8 @@
 			projectRoot = "";
 			targets = (
 				A0999996000000000000001 /* DiskHog */,
+				A1000049000000000000001 /* DiskHogTests */,
+				A1000072000000000000001 /* DiskHogUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -190,6 +319,20 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1000005000000000000001 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000062000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000075000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -215,6 +358,29 @@
 				A1000034000000000000001 /* StatisticsView.swift in Sources */,
 				A1000036000000000000001 /* SnapshotScheduler.swift in Sources */,
 				A1000038000000000000001 /* DiskHogError.swift in Sources */,
+				A1000040000000000000001 /* WelcomeView.swift in Sources */,
+				A1000042000000000000001 /* PermissionManager.swift in Sources */,
+				A1000044000000000000001 /* Logger.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000061000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000050000000000000001 /* DiskScanServiceTests.swift in Sources */,
+				A1000052000000000000001 /* StorageServiceTests.swift in Sources */,
+				A1000054000000000000001 /* ChartDataServiceTests.swift in Sources */,
+				A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */,
+				A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1000074000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000070000000000000001 /* DiskHogUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -393,6 +559,72 @@
 			};
 			name = Release;
 		};
+		A1000065000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiskHog.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiskHog";
+			};
+			name = Debug;
+		};
+		A1000066000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DiskHog.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/DiskHog";
+			};
+			name = Release;
+		};
+		A1000078000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = DiskHog;
+			};
+			name = Debug;
+		};
+		A1000079000000000000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_TARGET_NAME = DiskHog;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -410,6 +642,24 @@
 			buildConfigurations = (
 				A0999988000000000000001 /* Debug */,
 				A0999987000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000060000000000000001 /* Build configuration list for PBXNativeTarget "DiskHogTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000065000000000000001 /* Debug */,
+				A1000066000000000000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1000073000000000000001 /* Build configuration list for PBXNativeTarget "DiskHogUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1000078000000000000001 /* Debug */,
+				A1000079000000000000001 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -34,9 +34,27 @@ DiskHog/
 
 ## Building
 
+### Development Build
+
 1. Open `DiskHog.xcodeproj` in Xcode
 2. Select the DiskHog scheme
 3. Build and run (⌘R)
+
+### Release Build
+
+For creating a distributable version:
+
+```bash
+# Quick build and package
+./build-and-package.sh
+
+# Or step by step:
+./verify-build-config.sh  # Verify configuration
+./build-release.sh        # Build release version
+./create-dmg.sh          # Create DMG installer
+```
+
+See [BUILD_README.md](BUILD_README.md) for detailed build instructions.
 
 ## Architecture
 

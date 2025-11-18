@@ -36,6 +36,7 @@ struct ContentView: View {
                 Image(systemName: "externaldrive.fill")
                     .font(.title2)
                     .foregroundColor(.blue)
+                    .accessibilityLabel("DiskHog 应用图标")
                 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DiskHog")
@@ -46,6 +47,8 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("DiskHog，查找占用磁盘空间的文件")
                 
                 Spacer()
             }
@@ -60,11 +63,15 @@ struct ContentView: View {
                     .tabItem {
                         Label("磁盘占用", systemImage: "externaldrive.fill")
                     }
+                    .accessibilityLabel("磁盘占用标签页")
+                    .accessibilityHint("显示文件和目录的磁盘占用情况")
                 
                 StatisticsView()
                     .tabItem {
                         Label("统计", systemImage: "chart.line.uptrend.xyaxis")
                     }
+                    .accessibilityLabel("统计标签页")
+                    .accessibilityHint("显示磁盘占用的历史趋势图表")
             }
         }
         .frame(width: 600, height: 800)

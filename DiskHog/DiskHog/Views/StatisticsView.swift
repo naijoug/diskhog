@@ -73,7 +73,8 @@ struct StatisticsView: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text("磁盘占用统计")
-                    .font(.headline)
+                    .font(.body)
+                    .fontWeight(.semibold)
                 
                 if !viewModel.snapshots.isEmpty {
                     Text(dateRangeText)
@@ -81,6 +82,9 @@ struct StatisticsView: View {
                         .foregroundColor(.secondary)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("磁盘占用统计")
+            .accessibilityValue(viewModel.snapshots.isEmpty ? "暂无数据" : dateRangeText)
             
             Spacer()
             
@@ -91,6 +95,9 @@ struct StatisticsView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 200)
+            .accessibilityLabel("图表类型选择器")
+            .accessibilityValue(viewModel.selectedChartType == .line ? "折线图" : "饼图")
+            .accessibilityHint("选择要显示的图表类型")
         }
         .padding()
     }
@@ -126,14 +133,16 @@ struct StatisticsView: View {
     private var lineChartView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("磁盘占用趋势")
-                .font(.title2)
+                .font(.title3)
                 .fontWeight(.semibold)
             
             if viewModel.lineChartData.isEmpty {
                 Text("暂无数据")
+                    .font(.body)
                     .foregroundColor(.secondary)
                     .frame(height: 300)
                     .frame(maxWidth: .infinity)
+                    .accessibilityLabel("折线图暂无数据")
             } else {
                 Chart(viewModel.lineChartData) { dataPoint in
                     LineMark(
@@ -176,6 +185,9 @@ struct StatisticsView: View {
                 .padding()
                 .background(Color.gray.opacity(0.05))
                 .cornerRadius(12)
+                .accessibilityLabel("磁盘占用趋势折线图")
+                .accessibilityValue(lineChartAccessibilityValue)
+                .accessibilityHint("显示每日磁盘使用空间的变化趋势")
             }
         }
     }
@@ -185,14 +197,16 @@ struct StatisticsView: View {
     private var pieChartView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("磁盘占用分布")
-                .font(.title2)
+                .font(.title3)
                 .fontWeight(.semibold)
             
             if viewModel.pieChartData.isEmpty {
                 Text("暂无数据")
+                    .font(.body)
                     .foregroundColor(.secondary)
                     .frame(height: 400)
                     .frame(maxWidth: .infinity)
+                    .accessibilityLabel("饼图暂无数据")
             } else {
                 VStack(spacing: 16) {
                     // 饼图
@@ -207,6 +221,9 @@ struct StatisticsView: View {
                     }
                     .frame(height: 300)
                     .padding()
+                    .accessibilityLabel("磁盘占用分布饼图")
+                    .accessibilityValue(pieChartAccessibilityValue)
+                    .accessibilityHint("显示不同类别文件占用磁盘空间的比例")
                     
                     // 数据列表
                     VStack(alignment: .leading, spacing: 8) {
@@ -215,6 +232,7 @@ struct StatisticsView: View {
                                 Circle()
                                     .fill(colorForCategory(dataPoint.category ?? "未知"))
                                     .frame(width: 12, height: 12)
+                                    .accessibilityHidden(true)
                                 
                                 Text(dataPoint.category ?? "未知")
                                     .font(.body)
@@ -232,6 +250,9 @@ struct StatisticsView: View {
                                 }
                             }
                             .padding(.vertical, 4)
+                            .accessibilityElement(children: .combine)
+                            .accessibilityLabel("\(dataPoint.category ?? "未知")类别")
+                            .accessibilityValue("占用 \(formatBytes(dataPoint.usedSpace))，\(percentageText(for: dataPoint))")
                         }
                     }
                     .padding()
@@ -274,11 +295,15 @@ struct StatisticsView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .scaleEffect(1.5)
+                .accessibilityLabel("正在加载")
             
             Text("正在加载统计数据...")
-                .font(.headline)
+                .font(.body)
+                .fontWeight(.medium)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("正在加载统计数据")
     }
     
     /// 错误视图
@@ -287,9 +312,11 @@ struct StatisticsView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 48))
                 .foregroundColor(.orange)
+                .accessibilityLabel("错误图标")
             
             Text("加载失败")
-                .font(.headline)
+                .font(.body)
+                .fontWeight(.semibold)
             
             Text(message)
                 .font(.body)
@@ -303,8 +330,12 @@ struct StatisticsView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .accessibilityLabel("重试")
+            .accessibilityHint("重新加载统计数据")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("加载失败：\(message)")
     }
     
     /// 空状态视图
@@ -313,9 +344,11 @@ struct StatisticsView: View {
             Image(systemName: "chart.bar")
                 .font(.system(size: 48))
                 .foregroundColor(.secondary)
+                .accessibilityLabel("图表图标")
             
             Text("暂无统计数据")
-                .font(.headline)
+                .font(.body)
+                .fontWeight(.medium)
                 .foregroundColor(.secondary)
             
             Text("应用会每日自动创建磁盘快照")
@@ -323,6 +356,8 @@ struct StatisticsView: View {
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("暂无统计数据，应用会每日自动创建磁盘快照")
     }
     
     // MARK: - Helper Properties & Methods
@@ -382,6 +417,45 @@ struct StatisticsView: View {
         default:
             return .secondary
         }
+    }
+    
+    /// 折线图的辅助功能描述值
+    private var lineChartAccessibilityValue: String {
+        guard !viewModel.lineChartData.isEmpty else { return "暂无数据" }
+        
+        let sortedData = viewModel.lineChartData.sorted { $0.date < $1.date }
+        guard let first = sortedData.first, let last = sortedData.last else {
+            return "暂无数据"
+        }
+        
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.locale = Locale(identifier: "zh_CN")
+        
+        let startDate = formatter.string(from: first.date)
+        let endDate = formatter.string(from: last.date)
+        let startSize = formatBytes(first.usedSpace)
+        let endSize = formatBytes(last.usedSpace)
+        
+        let change = last.usedSpace - first.usedSpace
+        let changeText = change >= 0 ? "增加了 \(formatBytes(abs(change)))" : "减少了 \(formatBytes(abs(change)))"
+        
+        return "从 \(startDate) 的 \(startSize) 到 \(endDate) 的 \(endSize)，\(changeText)"
+    }
+    
+    /// 饼图的辅助功能描述值
+    private var pieChartAccessibilityValue: String {
+        guard !viewModel.pieChartData.isEmpty else { return "暂无数据" }
+        
+        let total = viewModel.pieChartData.reduce(0) { $0 + $1.usedSpace }
+        let topCategories = viewModel.pieChartData.prefix(3)
+        
+        let descriptions = topCategories.map { dataPoint -> String in
+            let percentage = Double(dataPoint.usedSpace) / Double(total) * 100
+            return "\(dataPoint.category ?? "未知") \(String(format: "%.1f", percentage))%"
+        }
+        
+        return "总计 \(formatBytes(total))，主要类别：\(descriptions.joined(separator: "，"))"
     }
 }
 

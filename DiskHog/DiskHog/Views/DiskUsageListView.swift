@@ -101,12 +101,15 @@ struct DiskUsageListView: View {
                     }
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("返回上级目录")
+                .accessibilityHint("返回到上一级目录")
             }
             
             // 当前路径
             VStack(alignment: .leading, spacing: 2) {
                 Text(currentPathTitle)
-                    .font(.headline)
+                    .font(.body)
+                    .fontWeight(.semibold)
                 
                 if !viewModel.currentPath.isEmpty {
                     Text(currentPathSubtitle)
@@ -114,6 +117,9 @@ struct DiskUsageListView: View {
                         .foregroundColor(.secondary)
                 }
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("当前位置：\(currentPathTitle)")
+            .accessibilityValue(viewModel.currentPath.isEmpty ? "根目录" : currentPathSubtitle)
             
             Spacer()
             
@@ -127,6 +133,8 @@ struct DiskUsageListView: View {
             }
             .buttonStyle(.plain)
             .disabled(viewModel.isLoading)
+            .accessibilityLabel("刷新")
+            .accessibilityHint("重新扫描当前目录")
         }
         .padding()
     }
@@ -163,13 +171,17 @@ struct DiskUsageListView: View {
         VStack(spacing: 16) {
             ProgressView()
                 .scaleEffect(1.5)
+                .accessibilityLabel("正在加载")
             
             Text("正在扫描磁盘...")
-                .font(.headline)
+                .font(.body)
+                .fontWeight(.medium)
             
             if viewModel.scanProgress > 0 {
                 ProgressView(value: viewModel.scanProgress)
                     .frame(width: 200)
+                    .accessibilityLabel("扫描进度")
+                    .accessibilityValue("\(Int(viewModel.scanProgress * 100))%")
                 
                 Text("\(Int(viewModel.scanProgress * 100))%")
                     .font(.caption)
@@ -177,6 +189,9 @@ struct DiskUsageListView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("正在扫描磁盘")
+        .accessibilityValue(viewModel.scanProgress > 0 ? "进度 \(Int(viewModel.scanProgress * 100))%" : "准备中")
     }
     
     /// 错误视图
@@ -185,9 +200,11 @@ struct DiskUsageListView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 48))
                 .foregroundColor(.orange)
+                .accessibilityLabel("错误图标")
             
             Text("出错了")
-                .font(.headline)
+                .font(.body)
+                .fontWeight(.semibold)
             
             Text(message)
                 .font(.body)
@@ -201,8 +218,12 @@ struct DiskUsageListView: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .accessibilityLabel("重试")
+            .accessibilityHint("重新扫描磁盘")
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("错误：\(message)")
     }
     
     /// 空状态视图
@@ -211,12 +232,15 @@ struct DiskUsageListView: View {
             Image(systemName: "folder")
                 .font(.system(size: 48))
                 .foregroundColor(.secondary)
+                .accessibilityLabel("空文件夹图标")
             
             Text("此目录为空")
-                .font(.headline)
+                .font(.body)
                 .foregroundColor(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("此目录为空")
     }
     
     // MARK: - Helper Properties
