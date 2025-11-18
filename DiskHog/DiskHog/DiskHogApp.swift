@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AppKit
 
 @main
 struct DiskHogApp: App {
@@ -45,6 +46,13 @@ struct DiskHogApp: App {
                     // 启动快照调度器
                     snapshotScheduler.start()
                 }
+            
+            Divider()
+            
+            Button("退出 DiskHog") {
+                NSApplication.shared.terminate(nil)
+            }
+            .keyboardShortcut("q")
         }
         .menuBarExtraStyle(.window)
     }

@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import AppKit
 
 struct ContentView: View {
     @State private var hasPermission = false
@@ -21,6 +22,7 @@ struct ContentView: View {
         }
         .onAppear {
             checkPermissionStatus()
+            setupNotificationObserver()
         }
         .onChange(of: hasPermission) { newValue in
             if newValue {
@@ -88,6 +90,18 @@ struct ContentView: View {
         } else {
             hasPermission = permissionManager.hasFullDiskAccess()
             showWelcome = !hasPermission
+        }
+    }
+    
+    /// 设置通知观察者，监听应用激活事件
+    private func setupNotificationObserver() {
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            // 当应用重新激活时，重新检查权限状态
+            checkPermissionStatus()
         }
     }
 }
