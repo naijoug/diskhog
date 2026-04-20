@@ -11,14 +11,51 @@ import XCTest
 @MainActor
 final class DiskUsageViewModelTests: XCTestCase {
     
+    final class MockDiskScanService: DiskScanning {
+        var topLevelDirectories: [URL] = []
+        var scannedItems: [URL: Result<DiskItem, Error>] = [:]
+        var scanDelayNanos: UInt64 = 0
+        var clearedAllCache = false
+        var clearedURLs: [URL] = []
+        
+        func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem {
+            if scanDelayNanos > 0 {
+                try? await Task.sleep(nanoseconds: scanDelayNanos)
+            }
+            
+            if let result = scannedItems[url] {
+                switch result {
+                case .success(let item):
+                    return item
+                case .failure(let error):
+                    throw error
+                }
+            }
+            
+            throw DiskHogError.invalidPath
+        }
+        
+        func clearCache() {
+            clearedAllCache = true
+        }
+        
+        func clearCache(for url: URL) {
+            clearedURLs.append(url)
+        }
+        
+        func getTopLevelDirectories() -> [URL] {
+            topLevelDirectories
+        }
+    }
+    
     var sut: DiskUsageViewModel!
-    var mockScanService: DiskScanService!
+    var mockScanService: MockDiskScanService!
     var mockStorageService: StorageService!
     var testDirectory: URL!
     
     override func setUp() async throws {
         try await super.setUp()
-        mockScanService = DiskScanService()
+        mockScanService = MockDiskScanService()
         testDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("DiskHogUsageViewModelTests_\(UUID().uuidString)")
         mockStorageService = try StorageService(appSupportDirectory: testDirectory)
@@ -50,34 +87,87 @@ final class DiskUsageViewModelTests: XCTestCase {
     // MARK: - 测试扫描功能
     
     func testStartScan_UpdatesLoadingState() async {
-        // Given: 初始状态
-        XCTAssertFalse(sut.isLoading)
+        // Given
+        let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
+        mockScanService.topLevelDirectories = [documentsURL]
+        mockScanService.scanDelayNanos = 200_000_000
+        mockScanService.scannedItems[documentsURL] = .success(
+            DiskItem(
+                name: "Documents",
+                path: documentsURL,
+                size: 1000,
+                isDirectory: true,
+                children: [],
+                lastModified: Date()
+            )
+        )
         
-        // When: 开始扫描（在后台任务中）
+        // When
         let scanTask = Task {
             await sut.startScan()
         }
         
-        // 等待一小段时间让扫描开始
-        try? await Task.sleep(nanoseconds: 100_000_000) // 0.1秒
+        try? await Task.sleep(nanoseconds: 50_000_000)
         
-        // Then: 加载状态应该更新（可能已经完成）
-        // 注意：由于扫描速度可能很快，这个测试可能不稳定
+        // Then
+        XCTAssertTrue(sut.isLoading)
         
-        // 等待扫描完成
         await scanTask.value
-        
-        // 扫描完成后，isLoading 应该为 false
         XCTAssertFalse(sut.isLoading)
     }
     
     func testStartScan_PopulatesRootItems() async {
-        // When: 开始扫描
+        // Given
+        let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
+        let downloadsURL = URL(fileURLWithPath: "/tmp/Downloads")
+        mockScanService.topLevelDirectories = [documentsURL, downloadsURL]
+        mockScanService.scannedItems[documentsURL] = .success(
+            DiskItem(
+                name: "Documents",
+                path: documentsURL,
+                size: 4000,
+                isDirectory: true,
+                children: [],
+                lastModified: Date()
+            )
+        )
+        mockScanService.scannedItems[downloadsURL] = .success(
+            DiskItem(
+                name: "Downloads",
+                path: downloadsURL,
+                size: 2000,
+                isDirectory: true,
+                children: [],
+                lastModified: Date()
+            )
+        )
+        
+        // When
         await sut.startScan()
         
-        // Then: rootItems 应该被填充（如果有可访问的目录）
-        // 注意：这取决于系统权限和可用目录
-        XCTAssertGreaterThanOrEqual(sut.rootItems.count, 0)
+        // Then
+        XCTAssertEqual(sut.rootItems.map(\.name), ["Documents", "Downloads"])
+        XCTAssertEqual(sut.rootItems.map(\.size), [4000, 2000])
+    }
+    
+    func testLoadSampleDataForUITests_PopulatesExpectedRootItems() {
+        // Given
+        sut.isLoading = true
+        sut.errorMessage = "test"
+        sut.scanProgress = 0.2
+        
+        // When
+        sut.loadSampleDataForUITests()
+        
+        // Then
+        XCTAssertEqual(sut.rootItems.count, 2)
+        XCTAssertEqual(sut.rootItems.first?.name, "Documents")
+        XCTAssertEqual(sut.rootItems.last?.name, "Downloads")
+        XCTAssertEqual(sut.rootItems.first?.children?.first?.name, "report.pdf")
+        XCTAssertTrue(sut.currentPath.isEmpty)
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertNil(sut.errorMessage)
+        XCTAssertEqual(sut.scanProgress, 1.0)
     }
     
     // MARK: - 测试导航功能
@@ -99,6 +189,20 @@ final class DiskUsageViewModelTests: XCTestCase {
         // Then: currentPath 应该包含该项目
         XCTAssertEqual(sut.currentPath.count, 1)
         XCTAssertEqual(sut.currentPath.first?.name, "TestDir")
+    }
+    
+    func testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan() {
+        // Given
+        sut.loadSampleDataForUITests()
+        let documents = try! XCTUnwrap(sut.rootItems.first)
+        
+        // When
+        sut.navigateToItem(documents)
+        
+        // Then
+        XCTAssertEqual(sut.currentPath.count, 1)
+        XCTAssertEqual(sut.currentPath.first?.name, "Documents")
+        XCTAssertEqual(sut.currentPath.first?.children?.first?.name, "report.pdf")
     }
     
     func testNavigateToItem_WithFile_DoesNotNavigate() {
@@ -163,16 +267,18 @@ final class DiskUsageViewModelTests: XCTestCase {
     // MARK: - 测试错误处理
     
     func testStartScan_WithNoAccessibleDirectories_SetsErrorMessage() async {
-        // 注意：这个测试依赖于系统状态，可能不稳定
-        // 在正常情况下，应该至少有一些可访问的目录
+        // Given
+        let deniedURL = URL(fileURLWithPath: "/tmp/Denied")
+        mockScanService.topLevelDirectories = [deniedURL]
+        mockScanService.scannedItems[deniedURL] = .failure(
+            DiskHogError.permissionDenied(path: deniedURL.path)
+        )
         
-        // When: 开始扫描
+        // When
         await sut.startScan()
         
-        // Then: 如果没有可访问的目录，应该设置错误消息
-        // 但在大多数情况下，应该有一些可访问的目录
-        if sut.rootItems.isEmpty {
-            XCTAssertNotNil(sut.errorMessage)
-        }
+        // Then
+        XCTAssertTrue(sut.rootItems.isEmpty)
+        XCTAssertEqual(sut.errorMessage, "无法扫描任何目录。请检查权限设置。")
     }
 }

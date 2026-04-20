@@ -1,4 +1,4 @@
-# DiskHog Review Remediation Plan
+# 2026-04-20 DiskHog Review Remediation Plan
 
 ## Goal
 
@@ -50,3 +50,10 @@ Bring the current MVP closer to a reliable, testable macOS utility by addressing
 - `DiskHogUITests` now validates app launch, top-level test window availability, tab entry presence, and launch performance.
 - Content-area interactions inside the SwiftUI macOS test window remain unstable under the current UI runner, so several UI tests are intentionally marked `XCTSkip`.
 - Statistics behavior remains covered by unit tests in `StatisticsViewModelTests` and `ChartDataServiceTests`.
+
+## Next Step
+
+- Replace part of the skipped XCUI content coverage with deterministic ViewModel-level tests for sample data loading and state reset behavior.
+- Completed on 2026-04-20:
+  - `DiskUsageViewModelTests` now use a mock scan service for state-machine coverage instead of scanning the real home directory.
+  - Sample-data behavior used by UI-test mode is covered in both `DiskUsageViewModelTests` and `StatisticsViewModelTests`.

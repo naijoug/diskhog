@@ -32,7 +32,7 @@ class DiskUsageViewModel: ObservableObject {
     // MARK: - Dependencies
     
     /// 磁盘扫描服务
-    private let scanService: DiskScanService
+    private let scanService: any DiskScanning
     
     /// 存储服务
     private let storageService: StorageService
@@ -53,7 +53,7 @@ class DiskUsageViewModel: ObservableObject {
     /// - Parameters:
     ///   - scanService: 磁盘扫描服务实例
     ///   - storageService: 存储服务实例
-    init(scanService: DiskScanService, storageService: StorageService) {
+    init(scanService: any DiskScanning, storageService: StorageService) {
         self.scanService = scanService
         self.storageService = storageService
     }

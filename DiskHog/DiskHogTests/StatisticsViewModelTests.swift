@@ -89,6 +89,32 @@ final class StatisticsViewModelTests: XCTestCase {
         XCTAssertTrue(sut.pieChartData.isEmpty)
     }
     
+    func testLoadSampleDataForUITests_PopulatesSnapshotsAndChartData() {
+        // Given
+        sut.errorMessage = "test"
+        sut.isLoading = true
+        
+        // When
+        sut.loadSampleDataForUITests()
+        
+        // Then
+        XCTAssertEqual(sut.snapshots.count, 2)
+        XCTAssertFalse(sut.lineChartData.isEmpty)
+        XCTAssertFalse(sut.pieChartData.isEmpty)
+        XCTAssertEqual(sut.snapshots.first?.topItems.count, 2)
+        XCTAssertNil(sut.errorMessage)
+        XCTAssertFalse(sut.isLoading)
+    }
+    
+    func testLoadSampleDataForUITests_UsesLatestSnapshotForPieChartData() {
+        // When
+        sut.loadSampleDataForUITests()
+        
+        // Then
+        let latestSnapshotDate = sut.snapshots.first?.date
+        XCTAssertEqual(sut.pieChartData.first?.date, latestSnapshotDate)
+    }
+    
     // MARK: - 测试图表类型切换
     
     func testSwitchChartType_ToLine_UpdatesSelectedType() {

@@ -8,9 +8,23 @@
 import Foundation
 import Combine
 
+@MainActor
+protocol DiskScanning: AnyObject {
+    func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem
+    func clearCache()
+    func clearCache(for url: URL)
+    func getTopLevelDirectories() -> [URL]
+}
+
+extension DiskScanning {
+    func scanDirectory(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskItem {
+        try await scanDirectory(at: url, maxDepth: maxDepth, useCache: useCache)
+    }
+}
+
 /// 磁盘扫描服务，负责扫描文件系统并计算磁盘占用
 @MainActor
-class DiskScanService: ObservableObject {
+class DiskScanService: ObservableObject, DiskScanning {
     /// 扫描进度（0.0 到 1.0）
     @Published var scanProgress: Double = 0.0
     
