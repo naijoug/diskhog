@@ -17,10 +17,6 @@ final class DiskHogUITests: XCTestCase {
         XCUIApplication(bundleIdentifier: "com.apple.systempreferences").terminate()
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
-        if shouldStartInStatistics {
-            app.launchArguments.append("--ui-testing-statistics")
-            app.launchEnvironment["DISKHOG_START_STATISTICS"] = "1"
-        }
         app.launch()
     }
     
@@ -43,17 +39,6 @@ final class DiskHogUITests: XCTestCase {
     
     private func skipStatsUITest() throws {
         throw XCTSkip("统计视图切换在当前 macOS UI runner 中不稳定，保留单元测试覆盖统计数据逻辑。")
-    }
-    
-    private var shouldStartInStatistics: Bool {
-        name.contains("Statistics") ||
-            name.contains("Chart") ||
-            name.contains("EmptyState") ||
-            name.contains("SwitchToStatistics")
-    }
-    
-    private func relaunchInStatisticsMode() {
-        waitForMainWindow()
     }
     
     // MARK: - 测试菜单栏和窗口显示
@@ -154,39 +139,16 @@ final class DiskHogUITests: XCTestCase {
     /// 测试切换到统计标签页
     func testSwitchToStatisticsTab() throws {
         try skipStatsUITest()
-        relaunchInStatisticsMode()
-
-        // 验证统计标题显示
-        let statisticsTitle = element("磁盘占用统计")
-        XCTAssertTrue(statisticsTitle.waitForExistence(timeout: 5), "统计标题应该显示")
     }
     
     /// 测试图表类型切换器存在
     func testChartTypeSwitcherExists() throws {
         try skipStatsUITest()
-        relaunchInStatisticsMode()
-        
-        // 验证图表类型选择器存在
-        let chartTypePicker = element("chartTypePicker")
-        XCTAssertTrue(chartTypePicker.waitForExistence(timeout: 5), "图表类型切换器应该存在")
     }
     
     /// 测试切换图表类型
     func testSwitchChartType() throws {
         try skipStatsUITest()
-        relaunchInStatisticsMode()
-        
-        // 查找图表类型切换器
-        let chartTypePicker = element("chartTypePicker")
-        XCTAssertTrue(chartTypePicker.waitForExistence(timeout: 5), "图表类型切换器应该存在")
-        
-        let pieChartButton = chartTypePicker.buttons["饼图"]
-        XCTAssertTrue(pieChartButton.waitForExistence(timeout: 5), "饼图按钮应该存在")
-        pieChartButton.tap()
-        
-        let lineChartButton = chartTypePicker.buttons["折线图"]
-        XCTAssertTrue(lineChartButton.waitForExistence(timeout: 5), "折线图按钮应该存在")
-        lineChartButton.tap()
     }
     
     // MARK: - 测试空状态和错误状态
@@ -194,16 +156,6 @@ final class DiskHogUITests: XCTestCase {
     /// 测试空状态显示
     func testEmptyStateDisplay() throws {
         try skipStatsUITest()
-        relaunchInStatisticsMode()
-        
-        // 如果没有数据，应该显示空状态
-        let emptyStateText = app.staticTexts["暂无统计数据"]
-        if emptyStateText.exists {
-            XCTAssertTrue(emptyStateText.exists, "没有数据时应该显示空状态")
-            
-            let emptyStateDescription = app.staticTexts["应用会每日自动创建磁盘快照"]
-            XCTAssertTrue(emptyStateDescription.exists, "空状态应该显示说明文字")
-        }
     }
     
     // MARK: - 性能测试
