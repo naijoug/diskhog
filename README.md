@@ -1,74 +1,107 @@
 # DiskHog
 
-**Find what's hogging your disk**
+DiskHog is a native macOS menu bar app built with SwiftUI for answering two questions quickly:
 
-DiskHog is a native macOS application built with Swift and SwiftUI that helps you identify and monitor disk space usage on your Mac.
+- What is taking up space in my home directory right now?
+- How has disk usage changed over time?
 
-## Features
+The documentation in this repository was reviewed against the current codebase on April 20, 2026.
 
-- 🔍 Detailed disk usage analysis
-- 📊 Daily disk usage statistics with charts
-- 🎯 Menu bar app for quick access
-- 🚀 Native macOS performance
-- 🎨 SwiftUI interface
+## Current Architecture
 
-## Requirements
+DiskHog is organized as a small SwiftUI MVVM application with explicit service boundaries:
 
-- macOS 13.0 (Ventura) or later
-- Xcode 15.0 or later (for development)
+- `DiskHog/DiskHogApp.swift` bootstraps the app, builds `StorageService`, `DiskScanService`, and `SnapshotScheduler`, and exposes the app through `MenuBarExtra`.
+- `ContentViewModel` owns top-level app state such as permission gating and tab selection.
+- `DiskUsageViewModel` drives scanning, navigation, refresh, and snapshot creation for the disk usage screen.
+- `StatisticsViewModel` loads persisted snapshots and transforms them into chart-ready data through `ChartDataService`.
+- `PermissionManager`, `DiskScanService`, `StorageService`, `ChartDataService`, and `SnapshotScheduler` form the service layer.
+- `DiskHogTests` covers the service and view-model layers; `DiskHogUITests` keeps a small smoke-test layer around launch and navigation.
 
-## Project Structure
+One important implementation detail: the app-level scheduler and the tab-level views each construct their own service instances. That keeps responsibilities separated, but cache state is local to each instance rather than globally shared.
 
+## Repository Layout
+
+```text
+.
+├── AGENTS.md
+├── CLAUDE.md -> AGENTS.md
+├── README.md
+└── DiskHog
+    ├── DiskHog.xcodeproj
+    ├── DiskHog
+    │   ├── Models
+    │   ├── Services
+    │   ├── ViewModels
+    │   ├── Views
+    │   ├── Assets.xcassets
+    │   ├── DiskHog.entitlements
+    │   ├── DiskHogApp.swift
+    │   └── Info.plist
+    ├── DiskHogTests
+    ├── DiskHogUITests
+    ├── docs
+    │   ├── PROJECT_STRUCTURE.md
+    │   ├── QUICK_REFERENCE.md
+    │   ├── TESTING_GUIDE.md
+    │   └── guides
+    └── scripts
 ```
-DiskHog/
-├── DiskHog/
-│   ├── Models/          # Data models
-│   ├── Services/        # Business logic services
-│   ├── ViewModels/      # MVVM ViewModels
-│   ├── Views/           # SwiftUI views
-│   ├── Assets.xcassets/ # App icons and assets
-│   ├── DiskHogApp.swift # App entry point
-│   └── Info.plist       # App configuration
-└── DiskHog.xcodeproj/   # Xcode project
-```
 
-## Building
+## Development
 
-### Development Build
-
-1. Open `DiskHog.xcodeproj` in Xcode
-2. Select the DiskHog scheme
-3. Build and run (⌘R)
-
-### Release Build
-
-For creating a distributable version:
+### Open the project
 
 ```bash
-# Quick build and package
-./build-and-package.sh
-
-# Or step by step:
-./verify-build-config.sh  # Verify configuration
-./build-release.sh        # Build release version
-./create-dmg.sh          # Create DMG installer
+open DiskHog/DiskHog.xcodeproj
 ```
 
-See [BUILD_README.md](BUILD_README.md) for detailed build instructions.
+### Build from the command line
 
-## Architecture
+```bash
+xcodebuild \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -configuration Debug \
+  -destination 'platform=macOS'
+```
 
-DiskHog follows the MVVM (Model-View-ViewModel) architecture pattern:
+### Run tests
 
-- **Models**: Data structures for disk items, snapshots, and chart data
-- **Services**: Disk scanning, storage, and chart data processing
-- **ViewModels**: Business logic and state management
-- **Views**: SwiftUI user interface components
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS'
+```
 
-## Development Status
+### Release and packaging helpers
 
-This project is currently under active development. See `.kiro/specs/diskhog/tasks.md` for the implementation roadmap.
+```bash
+./DiskHog/scripts/verify-build-config.sh
+./DiskHog/scripts/build-release.sh
+./DiskHog/scripts/create-dmg.sh
+./DiskHog/scripts/test-permission-detection.sh
+```
+
+## Runtime Notes
+
+- Real disk scans target the current user's home directory and rely on Full Disk Access for the best results.
+- UI tests avoid live permission prompts with `--ui-testing` and can start directly in the statistics tab with `--ui-testing-statistics`.
+- Snapshots are persisted as JSON files in `~/Library/Application Support/DiskHog/`.
+- The menu bar app creates a daily snapshot through `SnapshotScheduler` and trims history older than 90 days.
+
+## Documentation Map
+
+- [Architecture Guide](DiskHog/docs/guides/architecture.md)
+- [Onboarding Guide](DiskHog/docs/guides/onboarding.md)
+- [Guides Index](DiskHog/docs/guides/README.md)
+- [Project Structure](DiskHog/docs/PROJECT_STRUCTURE.md)
+- [Quick Reference](DiskHog/docs/QUICK_REFERENCE.md)
+- [Testing Guide](DiskHog/docs/TESTING_GUIDE.md)
+- [Permission Detection](DiskHog/docs/PERMISSION_DETECTION.md)
+- [Sandbox and Permissions](DiskHog/docs/SANDBOX_AND_PERMISSIONS.md)
 
 ## License
 
-Copyright © 2025. All rights reserved.
+Copyright © 2026.

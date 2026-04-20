@@ -1,54 +1,81 @@
-# DiskHog 项目结构
+# DiskHog Project Structure
 
-## 目录说明
+This document reflects the repository layout reviewed on April 20, 2026.
 
+## Repository Tree
+
+```text
+diskhog/
+├── AGENTS.md
+├── CLAUDE.md -> AGENTS.md
+├── README.md
+└── DiskHog/
+    ├── DiskHog.xcodeproj/              # Xcode project and shared scheme
+    ├── DiskHog/                        # Application source
+    │   ├── Models/                     # Codable domain models and error types
+    │   ├── Services/                   # Permission, scanning, storage, charts, logging, scheduling
+    │   ├── ViewModels/                 # App and screen state
+    │   ├── Views/                      # SwiftUI presentation
+    │   ├── Assets.xcassets/            # App icons and menu bar assets
+    │   ├── DiskHog.entitlements        # App entitlements
+    │   ├── DiskHogApp.swift            # Menu bar app entry point
+    │   └── Info.plist                  # App metadata
+    ├── DiskHogTests/                   # Unit tests
+    ├── DiskHogUITests/                 # UI smoke tests
+    ├── docs/                           # Project documentation
+    │   ├── guides/                     # Architecture and onboarding guides
+    │   ├── plans/                      # Time-stamped remediation or planning notes
+    │   ├── QUICK_REFERENCE.md          # Short command and doc index
+    │   ├── PROJECT_STRUCTURE.md        # This file
+    │   ├── TESTING_GUIDE.md            # Manual and release validation
+    │   ├── BUILD_README.md             # Build workflow details
+    │   ├── BUILD_CONFIGURATION.md      # Release configuration notes
+    │   ├── PERMISSION_DETECTION.md     # Full Disk Access detection notes
+    │   ├── SANDBOX_AND_PERMISSIONS.md  # Distribution and permission model
+    │   ├── ACCESSIBILITY.md            # Accessibility notes
+    │   ├── DISTRIBUTION_CHECKLIST.md   # Release checklist
+    │   ├── CHANGELOG.md                # Project changes
+    │   ├── OPTIMIZATION_SUMMARY.md     # Optimization history
+    │   ├── TASK_21_SUMMARY.md          # Historical task summary
+    │   └── .project-setup.md           # Local setup notes
+    └── scripts/                        # Build and verification helpers
+        ├── build-release.sh
+        ├── build-and-package.sh
+        ├── create-dmg.sh
+        ├── verify-build-config.sh
+        └── test-permission-detection.sh
 ```
-DiskHog/
-├── DiskHog/                    # 主应用代码
-│   ├── Models/                 # 数据模型
-│   ├── Views/                  # SwiftUI 视图
-│   ├── ViewModels/             # 视图模型
-│   ├── Services/               # 业务逻辑服务
-│   └── Assets.xcassets/        # 资源文件
-├── DiskHogTests/               # 单元测试
-├── DiskHogUITests/             # UI 测试
-├── docs/                       # 📚 所有文档
-│   ├── README.md               # 项目说明
-│   ├── QUICK_REFERENCE.md      # 快速参考指南 ⭐
-│   ├── BUILD_README.md         # 构建说明
-│   ├── BUILD_CONFIGURATION.md  # 构建配置
-│   ├── TESTING_GUIDE.md        # 测试指南
-│   ├── PERMISSION_DETECTION.md # 权限检测详解 ⭐
-│   ├── SANDBOX_AND_PERMISSIONS.md # 分发模型与权限 ⭐⭐
-│   ├── ACCESSIBILITY.md        # 无障碍功能
-│   ├── DISTRIBUTION_CHECKLIST.md # 发布检查清单
-│   ├── CHANGELOG.md            # 更新日志
-│   ├── TASK_21_SUMMARY.md      # 任务总结
-│   ├── OPTIMIZATION_SUMMARY.md # 优化总结 ⭐
-│   └── .project-setup.md       # 项目设置
-└── scripts/                    # 🔧 所有脚本
-    ├── build-release.sh        # 发布构建
-    ├── build-and-package.sh    # 构建和打包
-    ├── create-dmg.sh           # 创建 DMG
-    ├── verify-build-config.sh  # 验证构建配置
-    └── test-permission-detection.sh # 测试权限检测 ⭐
-```
 
-## 快速导航
+## Source Code Layout
 
-### 开发文档
-- **快速开始**: `docs/QUICK_REFERENCE.md` ⭐ 推荐首先阅读
-- 项目说明: `docs/README.md`
-- 构建应用: `docs/BUILD_README.md`
-- 运行测试: `docs/TESTING_GUIDE.md`
-- 权限调试: `docs/PERMISSION_DETECTION.md` ⭐
-- **分发模型与权限**: `docs/SANDBOX_AND_PERMISSIONS.md` ⭐⭐ 必读
+### `DiskHog/DiskHog`
 
-### 构建脚本
-- 开发构建: `xcodebuild` 或 Xcode
-- 发布构建: `scripts/build-release.sh`
-- 创建安装包: `scripts/create-dmg.sh`
-- 测试权限: `scripts/test-permission-detection.sh` ⭐
+- `DiskHogApp.swift`: bootstraps storage, scanning, and the background snapshot scheduler; exposes the UI via `MenuBarExtra`.
+- `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
+- `Services/`:
+  - `PermissionManager`: Full Disk Access detection and first-launch tracking.
+  - `DiskScanService`: recursive scan engine with a short-lived in-memory cache.
+  - `StorageService`: JSON snapshot persistence under Application Support.
+  - `ChartDataService`: line and pie chart aggregation.
+  - `SnapshotScheduler`: hourly check for daily snapshot creation and retention cleanup.
+  - `Logger`: local file and console logging.
+- `ViewModels/`:
+  - `ContentViewModel`: permission gate and tab selection.
+  - `DiskUsageViewModel`: scan lifecycle, navigation, refresh, and snapshot creation.
+  - `StatisticsViewModel`: snapshot loading and chart state.
+- `Views/`:
+  - `ContentView`: top-level shell.
+  - `WelcomeView`: Full Disk Access onboarding.
+  - `DiskUsageListView` and `DiskItemRow`: drill-down browser.
+  - `StatisticsView`: trend and category charts.
 
-### 最新更新
-查看 `docs/OPTIMIZATION_SUMMARY.md` 了解最新的优化和 bug 修复。
+## Test Layout
+
+- `DiskHogTests` covers service and view-model behavior.
+- `DiskHogUITests` focuses on launch and navigation smoke tests using deterministic launch flags such as `--ui-testing`.
+
+## Documentation Map
+
+- Start with [Quick Reference](./QUICK_REFERENCE.md) for commands.
+- Read [Guides Index](./guides/README.md) for architecture and onboarding docs.
+- Use [Testing Guide](./TESTING_GUIDE.md) and [Build README](./BUILD_README.md) for validation and packaging work.
