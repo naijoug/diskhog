@@ -66,7 +66,7 @@ enum DiskHogError: LocalizedError {
     var recoverySuggestion: String? {
         switch self {
         case .permissionDenied:
-            return "请在系统偏好设置 > 安全性与隐私 > 完全磁盘访问权限中授予 DiskHog 访问权限"
+            return "请在系统设置 > 隐私与安全性 > 完全磁盘访问权限中授予 DiskHog 访问权限"
         case .scanFailed:
             return "请检查磁盘状态并重试"
         case .storageError:
