@@ -31,6 +31,7 @@
 		A1000054000000000000001 /* ChartDataServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000055000000000000001 /* ChartDataServiceTests.swift */; };
 		A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000057000000000000001 /* DiskUsageViewModelTests.swift */; };
 		A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000059000000000000001 /* StatisticsViewModelTests.swift */; };
+		A1000081000000000000001 /* PermissionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000082000000000000001 /* PermissionManagerTests.swift */; };
 		A1000070000000000000001 /* DiskHogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000071000000000000001 /* DiskHogUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -63,6 +64,7 @@
 		A1000055000000000000001 /* ChartDataServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartDataServiceTests.swift; sourceTree = "<group>"; };
 		A1000057000000000000001 /* DiskUsageViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageViewModelTests.swift; sourceTree = "<group>"; };
 		A1000059000000000000001 /* StatisticsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsViewModelTests.swift; sourceTree = "<group>"; };
+		A1000082000000000000001 /* PermissionManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManagerTests.swift; sourceTree = "<group>"; };
 		A1000067000000000000001 /* DiskHogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiskHogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1000071000000000000001 /* DiskHogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskHogUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -180,6 +182,7 @@
 				A1000055000000000000001 /* ChartDataServiceTests.swift */,
 				A1000057000000000000001 /* DiskUsageViewModelTests.swift */,
 				A1000059000000000000001 /* StatisticsViewModelTests.swift */,
+				A1000082000000000000001 /* PermissionManagerTests.swift */,
 			);
 			path = DiskHogTests;
 			sourceTree = "<group>";
@@ -373,6 +376,7 @@
 				A1000054000000000000001 /* ChartDataServiceTests.swift in Sources */,
 				A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */,
 				A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */,
+				A1000081000000000000001 /* PermissionManagerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

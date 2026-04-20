@@ -11,12 +11,32 @@ import Foundation
 class PermissionManager {
     static let shared = PermissionManager()
     
-    private init() {}
+    private let fileManager: FileManager
+    private let userDefaults: UserDefaults
+    private let homeDirectoryProvider: () -> URL
+    
+    private convenience init() {
+        self.init(
+            fileManager: .default,
+            userDefaults: .standard,
+            homeDirectoryProvider: { FileManager.default.homeDirectoryForCurrentUser }
+        )
+    }
+    
+    init(
+        fileManager: FileManager = .default,
+        userDefaults: UserDefaults = .standard,
+        homeDirectoryProvider: @escaping () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
+    ) {
+        self.fileManager = fileManager
+        self.userDefaults = userDefaults
+        self.homeDirectoryProvider = homeDirectoryProvider
+    }
     
     /// 获取当前用户主目录。
     /// 该应用现在按直接发行工具运行，不再依赖沙盒路径修正。
     private func homeDirectory() -> URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        homeDirectoryProvider()
     }
     
     /// 检查是否有完全磁盘访问权限
@@ -37,7 +57,7 @@ class PermissionManager {
             .appendingPathComponent("TCC.db")
         
         Logger.shared.debug("检查 TCC.db: \(tccPath.path)")
-        if FileManager.default.isReadableFile(atPath: tccPath.path) {
+        if fileManager.isReadableFile(atPath: tccPath.path) {
             Logger.shared.info("✅ 检测到完全磁盘访问权限 (TCC.db 可读)")
             return true
         } else {
@@ -65,7 +85,7 @@ class PermissionManager {
             
             // 检查目录是否存在
             var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: testPath.path, isDirectory: &isDirectory),
+            guard fileManager.fileExists(atPath: testPath.path, isDirectory: &isDirectory),
                   isDirectory.boolValue else {
                 Logger.shared.debug("⚠️  \(name) 目录不存在")
                 continue
@@ -73,7 +93,7 @@ class PermissionManager {
             
             // 尝试读取目录内容
             do {
-                let contents = try FileManager.default.contentsOfDirectory(
+                let contents = try fileManager.contentsOfDirectory(
                     at: testPath,
                     includingPropertiesForKeys: [.isReadableKey],
                     options: [.skipsHiddenFiles]
@@ -108,13 +128,13 @@ class PermissionManager {
     /// 检查是否是首次启动
     /// - Returns: 如果是首次启动返回 true，否则返回 false
     func isFirstLaunch() -> Bool {
-        let hasCompletedFirstLaunch = UserDefaults.standard.bool(forKey: "hasCompletedFirstLaunch")
+        let hasCompletedFirstLaunch = userDefaults.bool(forKey: "hasCompletedFirstLaunch")
         return !hasCompletedFirstLaunch
     }
     
     /// 标记首次启动已完成
     func markFirstLaunchCompleted() {
-        UserDefaults.standard.set(true, forKey: "hasCompletedFirstLaunch")
+        userDefaults.set(true, forKey: "hasCompletedFirstLaunch")
         Logger.shared.info("首次启动已完成")
     }
 }

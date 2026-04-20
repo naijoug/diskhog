@@ -281,4 +281,66 @@ final class DiskUsageViewModelTests: XCTestCase {
         XCTAssertTrue(sut.rootItems.isEmpty)
         XCTAssertEqual(sut.errorMessage, "无法扫描任何目录。请检查权限设置。")
     }
+    
+    func testRefreshData_AtRoot_ClearsAllCacheAndReloadsItems() async {
+        // Given
+        let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
+        mockScanService.topLevelDirectories = [documentsURL]
+        mockScanService.scannedItems[documentsURL] = .success(
+            DiskItem(
+                name: "Documents",
+                path: documentsURL,
+                size: 3000,
+                isDirectory: true,
+                children: [],
+                lastModified: Date()
+            )
+        )
+        
+        // When
+        await sut.refreshData()
+        
+        // Then
+        XCTAssertTrue(mockScanService.clearedAllCache)
+        XCTAssertEqual(sut.rootItems.map(\.name), ["Documents"])
+    }
+    
+    func testRefreshData_ForCurrentPath_ClearsDirectoryCacheAndReplacesItem() async {
+        // Given
+        let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
+        let staleItem = DiskItem(
+            name: "Documents",
+            path: documentsURL,
+            size: 1000,
+            isDirectory: true,
+            children: [],
+            lastModified: Date()
+        )
+        let refreshedItem = DiskItem(
+            name: "Documents",
+            path: documentsURL,
+            size: 5000,
+            isDirectory: true,
+            children: [
+                DiskItem(
+                    name: "archive.zip",
+                    path: documentsURL.appendingPathComponent("archive.zip"),
+                    size: 5000,
+                    isDirectory: false,
+                    lastModified: Date()
+                )
+            ],
+            lastModified: Date()
+        )
+        sut.currentPath = [staleItem]
+        mockScanService.scannedItems[documentsURL] = .success(refreshedItem)
+        
+        // When
+        await sut.refreshData()
+        
+        // Then
+        XCTAssertEqual(mockScanService.clearedURLs, [documentsURL])
+        XCTAssertEqual(sut.currentPath.first?.size, 5000)
+        XCTAssertEqual(sut.currentPath.first?.children?.first?.name, "archive.zip")
+    }
 }

@@ -57,3 +57,5 @@ Bring the current MVP closer to a reliable, testable macOS utility by addressing
 - Completed on 2026-04-20:
   - `DiskUsageViewModelTests` now use a mock scan service for state-machine coverage instead of scanning the real home directory.
   - Sample-data behavior used by UI-test mode is covered in both `DiskUsageViewModelTests` and `StatisticsViewModelTests`.
+  - `PermissionManagerTests` cover TCC-based detection, protected-directory fallback, and first-launch state handling.
+  - `DiskUsageViewModelTests` now cover root refresh and current-path refresh behavior without relying on XCUI.
