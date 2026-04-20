@@ -59,3 +59,21 @@ Bring the current MVP closer to a reliable, testable macOS utility by addressing
   - Sample-data behavior used by UI-test mode is covered in both `DiskUsageViewModelTests` and `StatisticsViewModelTests`.
   - `PermissionManagerTests` cover TCC-based detection, protected-directory fallback, and first-launch state handling.
   - `DiskUsageViewModelTests` now cover root refresh and current-path refresh behavior without relying on XCUI.
+
+## UI Skip Replacement Matrix
+
+| Skipped XCUI behavior | Replacement coverage | Notes |
+|---|---|---|
+| `testDiskUsageListDisplay` | `DiskUsageViewModelTests.testLoadSampleDataForUITests_PopulatesExpectedRootItems` | Confirms stable sample data used by UI-test mode populates root content. |
+| `testDirectoryNavigation` | `DiskUsageViewModelTests.testNavigateToItem_WithDirectory_UpdatesCurrentPath`, `testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan` | Covers directory navigation state changes without depending on accessibility hit-testing. |
+| `testNavigateBack` | `DiskUsageViewModelTests.testNavigateBack_RemovesLastPathComponent`, `testNavigateBack_WithEmptyPath_DoesNothing` | Covers back navigation semantics directly at ViewModel level. |
+| `testRefreshButton` | `DiskUsageViewModelTests.testRefreshData_AtRoot_ClearsAllCacheAndReloadsItems`, `testRefreshData_ForCurrentPath_ClearsDirectoryCacheAndReplacesItem` | Covers both root refresh and current-directory refresh behavior. |
+| `testChartTypeSwitcherExists` | `StatisticsViewModelTests.testInitialState` | Verifies statistics state defaults to `.line`; actual segmented control presence remains a view-layer gap. |
+| `testSwitchChartType` | `StatisticsViewModelTests.testSwitchChartType_ToLine_UpdatesSelectedType`, `testSwitchChartType_ToPie_UpdatesSelectedType` | Covers chart mode transitions at state level. |
+| `testEmptyStateDisplay` | `StatisticsViewModelTests.testLoadStatistics_WithNoSnapshots_ReturnsEmptyData` | Covers the no-data condition that drives the empty state. |
+| `testSwitchToStatisticsTab` | Partial only: `StatisticsViewModelTests.testLoadSampleDataForUITests_PopulatesSnapshotsAndChartData` | Data readiness is covered, but tab-to-view wiring inside `ContentView` is still only lightly validated by top-level XCUI tab presence. |
+
+## Remaining UI Wiring Risk
+
+- `ContentView` tab-button interaction still lacks a reliable automated assertion that the statistics pane becomes visible after selection under the current macOS UI runner.
+- If deeper UI confidence is required, the next clean route is introducing a small testable state object for tab selection rather than pushing further on brittle XCUI content-tree assertions.
