@@ -5,13 +5,17 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
+
 echo "🚀 DiskHog Complete Build and Package Process"
 echo "=============================================="
 echo ""
 
 # Step 1: Verify configuration
 echo "Step 1: Verifying build configuration..."
-./verify-build-config.sh
+"$SCRIPT_DIR/verify-build-config.sh"
 echo ""
 
 # Ask user to continue
@@ -25,13 +29,13 @@ fi
 # Step 2: Build release
 echo ""
 echo "Step 2: Building release..."
-./build-release.sh
+"$SCRIPT_DIR/build-release.sh"
 echo ""
 
 # Step 3: Create DMG
 echo ""
 echo "Step 3: Creating DMG installer..."
-./create-dmg.sh
+"$SCRIPT_DIR/create-dmg.sh"
 echo ""
 
 # Step 4: Summary

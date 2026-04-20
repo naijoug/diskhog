@@ -80,7 +80,11 @@ struct DiskUsageListView: View {
         .task {
             // 视图出现时启动扫描
             if viewModel.rootItems.isEmpty {
-                await viewModel.startScan()
+                if AppEnvironment.isUITesting {
+                    viewModel.loadSampleDataForUITests()
+                } else {
+                    await viewModel.startScan()
+                }
             }
         }
     }
@@ -118,6 +122,7 @@ struct DiskUsageListView: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("diskUsageTitle")
             .accessibilityLabel("当前位置：\(currentPathTitle)")
             .accessibilityValue(viewModel.currentPath.isEmpty ? "根目录" : currentPathSubtitle)
             
@@ -129,12 +134,13 @@ struct DiskUsageListView: View {
                     await viewModel.refreshData()
                 }
             }) {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .disabled(viewModel.isLoading)
-            .accessibilityLabel("刷新")
-            .accessibilityHint("重新扫描当前目录")
+            Image(systemName: "arrow.clockwise")
+        }
+        .buttonStyle(.plain)
+        .disabled(viewModel.isLoading)
+        .accessibilityIdentifier("refreshButton")
+        .accessibilityLabel("刷新")
+        .accessibilityHint("重新扫描当前目录")
         }
         .padding()
     }

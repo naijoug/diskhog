@@ -27,21 +27,28 @@ class StorageService {
     // MARK: - Initialization
     
     /// 初始化存储服务
+    /// - Parameters:
+    ///   - appSupportDirectory: 可选的存储目录，测试可传入临时目录以避免污染真实数据
+    ///   - fileManager: 文件管理器实例
     /// - Throws: 如果无法创建应用支持目录则抛出错误
-    init() throws {
-        self.fileManager = FileManager.default
+    init(appSupportDirectory: URL? = nil, fileManager: FileManager = .default) throws {
+        self.fileManager = fileManager
         
-        // 获取应用支持目录
-        guard let appSupport = fileManager.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first else {
-            Logger.shared.error("无法找到应用支持目录")
-            throw DiskHogError.storageError(reason: "无法找到应用支持目录")
+        if let appSupportDirectory {
+            self.appSupportDirectory = appSupportDirectory
+        } else {
+            // 获取应用支持目录
+            guard let appSupport = fileManager.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first else {
+                Logger.shared.error("无法找到应用支持目录")
+                throw DiskHogError.storageError(reason: "无法找到应用支持目录")
+            }
+            
+            // 创建 DiskHog 子目录
+            self.appSupportDirectory = appSupport.appendingPathComponent("DiskHog", isDirectory: true)
         }
-        
-        // 创建 DiskHog 子目录
-        self.appSupportDirectory = appSupport.appendingPathComponent("DiskHog", isDirectory: true)
         
         // 配置 JSON 编码器和解码器
         self.encoder = JSONEncoder()
@@ -54,7 +61,7 @@ class StorageService {
         // 创建目录（如果不存在）
         try createDirectoryIfNeeded()
         
-        Logger.shared.info("StorageService 初始化成功: \(appSupportDirectory.path)")
+        Logger.shared.info("StorageService 初始化成功: \(self.appSupportDirectory.path)")
     }
     
     // MARK: - Public Methods
@@ -209,5 +216,3 @@ class StorageService {
         return "snapshot_\(dateString).json"
     }
 }
-
-

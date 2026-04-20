@@ -17,10 +17,6 @@ class DiskScanService: ObservableObject {
     /// 是否正在扫描
     @Published var isScanning: Bool = false
     
-    private let fileManager = FileManager.default
-    private var scannedItemCount = 0
-    private var totalItemCount = 0
-    
     // MARK: - 缓存机制
     
     /// 扫描缓存，存储已扫描的目录结果
@@ -28,12 +24,6 @@ class DiskScanService: ObservableObject {
     
     /// 缓存有效期（5 分钟）
     private let cacheValidityDuration: TimeInterval = 5 * 60
-    
-    /// 默认扫描深度限制
-    private let defaultMaxDepth = 5
-    
-    /// 批量更新进度的间隔（每 100 个文件）
-    private let progressUpdateInterval = 100
     
     /// 缓存的扫描结果
     private struct CachedScanResult {
@@ -63,7 +53,6 @@ class DiskScanService: ObservableObject {
         
         isScanning = true
         scanProgress = 0.0
-        scannedItemCount = 0
         
         defer {
             isScanning = false
@@ -71,13 +60,13 @@ class DiskScanService: ObservableObject {
         }
         
         // 验证路径是否存在
-        guard fileManager.fileExists(atPath: url.path) else {
+        guard FileManager.default.fileExists(atPath: url.path) else {
             Logger.shared.error("路径不存在: \(url.path)")
             throw DiskHogError.invalidPath
         }
         
         do {
-            let result = try await scanDirectoryRecursive(at: url, currentDepth: 0, maxDepth: maxDepth)
+            let result = try await Self.performScan(at: url, maxDepth: maxDepth)
             
             // 缓存结果
             scanCache[url] = CachedScanResult(item: result, timestamp: Date())
@@ -105,8 +94,20 @@ class DiskScanService: ObservableObject {
         Logger.shared.info("已清除缓存: \(url.path)")
     }
     
+    /// 在后台任务中执行扫描，避免阻塞主 actor。
+    private nonisolated static func performScan(at url: URL, maxDepth: Int) async throws -> DiskItem {
+        try await Task.detached(priority: .userInitiated) {
+            try scanDirectoryRecursive(at: url, currentDepth: 0, maxDepth: maxDepth, fileManager: .default)
+        }.value
+    }
+    
     /// 递归扫描目录的内部实现
-    private func scanDirectoryRecursive(at url: URL, currentDepth: Int, maxDepth: Int) async throws -> DiskItem {
+    private nonisolated static func scanDirectoryRecursive(
+        at url: URL,
+        currentDepth: Int,
+        maxDepth: Int,
+        fileManager: FileManager
+    ) throws -> DiskItem {
         // 获取文件属性
         let attributes: [FileAttributeKey: Any]
         do {
@@ -135,19 +136,14 @@ class DiskScanService: ObservableObject {
                 
                 for itemURL in contents {
                     do {
-                        let childItem = try await scanDirectoryRecursive(
+                        let childItem = try scanDirectoryRecursive(
                             at: itemURL,
                             currentDepth: currentDepth + 1,
-                            maxDepth: maxDepth
+                            maxDepth: maxDepth,
+                            fileManager: fileManager
                         )
                         childItems.append(childItem)
                         totalSize += childItem.size
-                        
-                        // 批量更新进度（每扫描 100 个项目更新一次）
-                        scannedItemCount += 1
-                        if scannedItemCount % progressUpdateInterval == 0 {
-                            scanProgress = min(0.95, Double(scannedItemCount) / Double(max(totalItemCount, 1000)))
-                        }
                     } catch let error as DiskHogError {
                         // 跳过权限被拒绝的文件/目录
                         if case .permissionDenied = error {
@@ -173,7 +169,7 @@ class DiskScanService: ObservableObject {
         } else {
             // 达到最大深度，计算目录总大小
             do {
-                totalSize = try calculateDirectorySize(at: url)
+                totalSize = try calculateDirectorySize(at: url, fileManager: fileManager)
             } catch {
                 Logger.shared.warning("无法计算目录大小: \(url.path)")
                 totalSize = 0
@@ -193,7 +189,12 @@ class DiskScanService: ObservableObject {
     /// 计算目录的总大小
     /// - Parameter url: 目录 URL
     /// - Returns: 目录总大小（字节）
-    func calculateDirectorySize(at url: URL) throws -> Int64 {
+    nonisolated func calculateDirectorySize(at url: URL) throws -> Int64 {
+        try Self.calculateDirectorySize(at: url, fileManager: .default)
+    }
+    
+    /// 计算目录的总大小
+    private nonisolated static func calculateDirectorySize(at url: URL, fileManager: FileManager) throws -> Int64 {
         var totalSize: Int64 = 0
         
         guard let enumerator = fileManager.enumerator(
@@ -225,7 +226,8 @@ class DiskScanService: ObservableObject {
     
     /// 获取用户主目录的顶级目录列表
     /// - Returns: 顶级目录 URL 数组
-    func getTopLevelDirectories() -> [URL] {
+    nonisolated func getTopLevelDirectories() -> [URL] {
+        let fileManager = FileManager.default
         let homeDirectory = fileManager.homeDirectoryForCurrentUser
         
         do {

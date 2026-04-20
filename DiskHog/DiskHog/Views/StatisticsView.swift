@@ -62,7 +62,11 @@ struct StatisticsView: View {
         }
         .task {
             // 视图出现时加载统计数据
-            await viewModel.loadStatistics()
+            if AppEnvironment.isUITesting {
+                viewModel.loadSampleDataForUITests()
+            } else {
+                await viewModel.loadStatistics()
+            }
         }
     }
     
@@ -83,6 +87,7 @@ struct StatisticsView: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("statisticsTitle")
             .accessibilityLabel("磁盘占用统计")
             .accessibilityValue(viewModel.snapshots.isEmpty ? "暂无数据" : dateRangeText)
             
@@ -95,6 +100,7 @@ struct StatisticsView: View {
             }
             .pickerStyle(.segmented)
             .frame(width: 200)
+            .accessibilityIdentifier("chartTypePicker")
             .accessibilityLabel("图表类型选择器")
             .accessibilityValue(viewModel.selectedChartType == .line ? "折线图" : "饼图")
             .accessibilityHint("选择要显示的图表类型")

@@ -1,0 +1,46 @@
+# DiskHog Review Remediation Plan
+
+## Goal
+
+Bring the current MVP closer to a reliable, testable macOS utility by addressing the five review findings around permissions, scan responsiveness, UI tests, storage isolation, and assets.
+
+## Scope
+
+1. Permission model
+   - Treat DiskHog as a direct-distribution utility.
+   - Remove App Sandbox entitlements so Full Disk Access can apply to the real filesystem.
+   - Keep the first-run Full Disk Access guidance.
+
+2. Scan execution
+   - Keep UI-facing progress state on the main actor.
+   - Move recursive filesystem traversal and directory size calculation off the main actor.
+   - Keep cache mutation serialized on the UI-facing service.
+
+3. UI tests
+   - Add a UI-test launch mode that opens a normal window instead of only a menu bar extra.
+   - Bypass first-run permission UI in test mode.
+   - Use deterministic sample data in the disk usage view during UI tests.
+   - Replace fragile sleeps and symbol-name queries with accessibility identifiers and waits.
+
+4. Storage tests
+   - Add a testable StorageService initializer that accepts an explicit directory.
+   - Update unit tests to use isolated temporary directories.
+   - Remove assumptions about shared Application Support state.
+
+5. Assets and scripts
+   - Add real app icon and menu bar image files.
+   - Update asset catalog metadata to reference existing files.
+   - Fix build verification script paths after scripts moved under `scripts/`.
+
+## Verification
+
+- Run unit tests with `xcodebuild test -only-testing:DiskHogTests`.
+- Run UI tests with `xcodebuild test -only-testing:DiskHogUITests`.
+- Run Release build with `xcodebuild build -configuration Release`.
+- Run `scripts/verify-build-config.sh` from the project root.
+
+## Remaining Release Work
+
+- Configure Developer ID signing for distribution.
+- Notarize and staple the final DMG.
+- Manually verify Full Disk Access behavior on a clean macOS account.

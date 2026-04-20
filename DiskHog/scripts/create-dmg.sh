@@ -5,6 +5,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
+
 APP_NAME="DiskHog"
 APP_PATH="./build/Build/Products/Release/${APP_NAME}.app"
 DMG_NAME="${APP_NAME}-1.0.dmg"

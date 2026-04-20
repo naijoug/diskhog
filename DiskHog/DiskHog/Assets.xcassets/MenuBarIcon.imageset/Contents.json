@@ -1,7 +1,7 @@
 {
   "images" : [
     {
-      "filename" : "menubar-icon-light.pdf",
+      "filename" : "menubar-icon-light.png",
       "idiom" : "mac",
       "scale" : "1x"
     },
@@ -12,11 +12,12 @@
           "value" : "dark"
         }
       ],
-      "filename" : "menubar-icon-dark.pdf",
+      "filename" : "menubar-icon-dark.png",
       "idiom" : "mac",
       "scale" : "1x"
     },
     {
+      "filename" : "menubar-icon-light@2x.png",
       "idiom" : "mac",
       "scale" : "2x"
     },
@@ -27,6 +28,7 @@
           "value" : "dark"
         }
       ],
+      "filename" : "menubar-icon-dark@2x.png",
       "idiom" : "mac",
       "scale" : "2x"
     }
@@ -36,7 +38,6 @@
     "version" : 1
   },
   "properties" : {
-    "preserves-vector-representation" : true,
     "template-rendering-intent" : "template"
   }
 }

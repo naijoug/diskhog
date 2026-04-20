@@ -9,8 +9,18 @@ import SwiftUI
 import AppKit
 
 struct ContentView: View {
+    private enum AppTab {
+        case diskUsage
+        case statistics
+    }
+    
     @State private var hasPermission = false
     @State private var showWelcome = false
+    @State private var selectedTab: AppTab
+    
+    init(startInStatistics: Bool = AppEnvironment.startsInStatistics) {
+        _selectedTab = State(initialValue: startInStatistics ? .statistics : .diskUsage)
+    }
     
     var body: some View {
         Group {
@@ -21,6 +31,9 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            if AppEnvironment.startsInStatistics {
+                selectedTab = .statistics
+            }
             checkPermissionStatus()
             setupNotificationObserver()
         }
@@ -54,26 +67,48 @@ struct ContentView: View {
                 
                 Spacer()
             }
+            .accessibilityIdentifier("appHeader")
             .padding()
             .background(Color(nsColor: .controlBackgroundColor))
             
             Divider()
             
-            // 主内容区域 - TabView
-            TabView {
-                DiskUsageListView()
-                    .tabItem {
-                        Label("磁盘占用", systemImage: "externaldrive.fill")
-                    }
-                    .accessibilityLabel("磁盘占用标签页")
-                    .accessibilityHint("显示文件和目录的磁盘占用情况")
+            HStack(spacing: 8) {
+                Button {
+                    selectedTab = .diskUsage
+                } label: {
+                    Label("磁盘占用", systemImage: "externaldrive.fill")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("diskUsageTab")
                 
-                StatisticsView()
-                    .tabItem {
-                        Label("统计", systemImage: "chart.line.uptrend.xyaxis")
-                    }
-                    .accessibilityLabel("统计标签页")
-                    .accessibilityHint("显示磁盘占用的历史趋势图表")
+                Button {
+                    selectedTab = .statistics
+                } label: {
+                    Label("统计", systemImage: "chart.line.uptrend.xyaxis")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("statisticsTab")
+            }
+            .padding()
+            
+            Divider()
+            
+            Group {
+                switch selectedTab {
+                case .diskUsage:
+                    DiskUsageListView()
+                        .accessibilityIdentifier("diskUsageTabContent")
+                        .accessibilityLabel("磁盘占用标签页")
+                        .accessibilityHint("显示文件和目录的磁盘占用情况")
+                case .statistics:
+                    StatisticsView()
+                        .accessibilityIdentifier("statisticsTabContent")
+                        .accessibilityLabel("统计标签页")
+                        .accessibilityHint("显示磁盘占用的历史趋势图表")
+                }
             }
         }
         .frame(width: 600, height: 800)
@@ -81,6 +116,12 @@ struct ContentView: View {
     
     /// 检查权限状态
     private func checkPermissionStatus() {
+        if AppEnvironment.isUITesting {
+            hasPermission = true
+            showWelcome = false
+            return
+        }
+        
         let permissionManager = PermissionManager.shared
         
         // 检查是否是首次启动或没有权限

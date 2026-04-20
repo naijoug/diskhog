@@ -21,8 +21,7 @@ final class StorageServiceTests: XCTestCase {
             .appendingPathComponent("DiskHogStorageTests_\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: testDirectory, withIntermediateDirectories: true)
         
-        // 注意：StorageService 使用固定的应用支持目录，我们需要在测试后清理
-        sut = try? StorageService()
+        sut = try? StorageService(appSupportDirectory: testDirectory)
     }
     
     override func tearDown() {
@@ -65,19 +64,13 @@ final class StorageServiceTests: XCTestCase {
     // MARK: - 测试快照加载
     
     func testLoadSnapshots_WithNoSnapshots_ReturnsEmptyArray() throws {
-        // Given: 没有保存任何快照（清理所有现有快照）
-        let snapshots = try sut.loadSnapshots()
-        for snapshot in snapshots {
-            // 删除所有现有快照以确保测试环境干净
-            try? sut.deleteOldSnapshots(olderThan: 0)
-        }
-        
+        // Given: 隔离的临时目录中没有保存任何快照
+
         // When: 加载快照
         let result = try sut.loadSnapshots()
         
-        // Then: 应该返回空数组或只包含其他测试的快照
-        // 注意：由于使用共享的应用支持目录，可能包含其他测试的数据
-        XCTAssertNotNil(result)
+        // Then: 应该返回空数组
+        XCTAssertTrue(result.isEmpty)
     }
     
     func testLoadSnapshots_ReturnsSortedByDate() throws {
@@ -126,8 +119,7 @@ final class StorageServiceTests: XCTestCase {
         let latest = sut.getLatestSnapshot()
         
         // Then: 应该返回最新的快照
-        XCTAssertNotNil(latest)
-        // 由于可能有其他测试的快照，我们只验证返回了一个快照
+        XCTAssertEqual(latest?.id, newSnapshot.id)
     }
     
     // MARK: - 测试删除旧快照

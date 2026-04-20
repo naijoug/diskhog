@@ -5,6 +5,10 @@
 
 set -e
 
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$PROJECT_ROOT"
+
 echo "🔍 Verifying DiskHog Build Configuration..."
 echo ""
 
@@ -68,23 +72,23 @@ echo "📋 Build Scripts:"
 echo ""
 
 # Check if build scripts exist and are executable
-if [ -f "build-release.sh" ]; then
+if [ -f "scripts/build-release.sh" ]; then
     echo "✅ build-release.sh found"
-    if [ -x "build-release.sh" ]; then
+    if [ -x "scripts/build-release.sh" ]; then
         echo "  ✅ Script is executable"
     else
-        echo "  ⚠️  Script is not executable (run: chmod +x build-release.sh)"
+        echo "  ⚠️  Script is not executable (run: chmod +x scripts/build-release.sh)"
     fi
 else
     echo "❌ build-release.sh not found"
 fi
 
-if [ -f "create-dmg.sh" ]; then
+if [ -f "scripts/create-dmg.sh" ]; then
     echo "✅ create-dmg.sh found"
-    if [ -x "create-dmg.sh" ]; then
+    if [ -x "scripts/create-dmg.sh" ]; then
         echo "  ✅ Script is executable"
     else
-        echo "  ⚠️  Script is not executable (run: chmod +x create-dmg.sh)"
+        echo "  ⚠️  Script is not executable (run: chmod +x scripts/create-dmg.sh)"
     fi
 else
     echo "❌ create-dmg.sh not found"
@@ -127,7 +131,7 @@ echo "The build configuration has been verified."
 echo "Review any warnings (⚠️) above and address them if needed."
 echo ""
 echo "To build the Release version:"
-echo "  1. Make scripts executable: chmod +x build-release.sh create-dmg.sh"
-echo "  2. Run: ./build-release.sh"
-echo "  3. Create DMG: ./create-dmg.sh"
+echo "  1. Make scripts executable: chmod +x scripts/build-release.sh scripts/create-dmg.sh"
+echo "  2. Run: scripts/build-release.sh"
+echo "  3. Create DMG: scripts/create-dmg.sh"
 echo ""

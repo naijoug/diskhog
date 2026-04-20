@@ -67,61 +67,90 @@ class DiskUsageViewModel: ObservableObject {
         errorMessage = nil
         scanProgress = 0.0
         
-        do {
-            // 获取用户主目录的顶级目录
-            let topLevelDirectories = scanService.getTopLevelDirectories()
-            
-            guard !topLevelDirectories.isEmpty else {
-                Logger.shared.warning("没有找到可扫描的目录")
-                errorMessage = "没有找到可扫描的目录"
-                isLoading = false
-                return
+        // 获取用户主目录的顶级目录
+        let topLevelDirectories = scanService.getTopLevelDirectories()
+        
+        guard !topLevelDirectories.isEmpty else {
+            Logger.shared.warning("没有找到可扫描的目录")
+            errorMessage = "没有找到可扫描的目录"
+            isLoading = false
+            return
+        }
+        
+        var scannedItems: [DiskItem] = []
+        var failedDirectories: [String] = []
+        
+        // 扫描每个顶级目录
+        for (index, directoryURL) in topLevelDirectories.enumerated() {
+            do {
+                let item = try await scanService.scanDirectory(at: directoryURL, maxDepth: 5)
+                scannedItems.append(item)
+                
+                // 更新整体进度
+                scanProgress = Double(index + 1) / Double(topLevelDirectories.count)
+            } catch let error as DiskHogError {
+                Logger.shared.warning("扫描目录失败 \(directoryURL.path): \(error.localizedDescription)")
+                failedDirectories.append(directoryURL.lastPathComponent)
+            } catch {
+                Logger.shared.error("扫描目录失败 \(directoryURL.path): \(error.localizedDescription)")
+                failedDirectories.append(directoryURL.lastPathComponent)
             }
-            
-            var scannedItems: [DiskItem] = []
-            var failedDirectories: [String] = []
-            
-            // 扫描每个顶级目录
-            for (index, directoryURL) in topLevelDirectories.enumerated() {
-                do {
-                    let item = try await scanService.scanDirectory(at: directoryURL, maxDepth: 5)
-                    scannedItems.append(item)
-                    
-                    // 更新整体进度
-                    scanProgress = Double(index + 1) / Double(topLevelDirectories.count)
-                } catch let error as DiskHogError {
-                    Logger.shared.warning("扫描目录失败 \(directoryURL.path): \(error.localizedDescription)")
-                    failedDirectories.append(directoryURL.lastPathComponent)
-                } catch {
-                    Logger.shared.error("扫描目录失败 \(directoryURL.path): \(error.localizedDescription)")
-                    failedDirectories.append(directoryURL.lastPathComponent)
-                }
-            }
-            
-            // 按大小降序排列
-            rootItems = scannedItems.sorted { $0.size > $1.size }
-            
-            // 如果有失败的目录，显示警告
-            if !failedDirectories.isEmpty && scannedItems.isEmpty {
-                errorMessage = "无法扫描任何目录。请检查权限设置。"
-                Logger.shared.error("所有目录扫描失败")
-            } else if !failedDirectories.isEmpty {
-                Logger.shared.warning("部分目录扫描失败: \(failedDirectories.joined(separator: ", "))")
-            }
-            
-            // 创建快照并保存
-            if !scannedItems.isEmpty {
-                await createAndSaveSnapshot()
-            }
-            
-        } catch {
-            Logger.shared.error("扫描失败: \(error.localizedDescription)")
-            errorMessage = "扫描失败: \(error.localizedDescription)"
+        }
+        
+        // 按大小降序排列
+        rootItems = scannedItems.sorted { $0.size > $1.size }
+        
+        // 如果有失败的目录，显示警告
+        if !failedDirectories.isEmpty && scannedItems.isEmpty {
+            errorMessage = "无法扫描任何目录。请检查权限设置。"
+            Logger.shared.error("所有目录扫描失败")
+        } else if !failedDirectories.isEmpty {
+            Logger.shared.warning("部分目录扫描失败: \(failedDirectories.joined(separator: ", "))")
+        }
+        
+        // 创建快照并保存
+        if !scannedItems.isEmpty {
+            await createAndSaveSnapshot()
         }
         
         isLoading = false
         scanProgress = 1.0
         Logger.shared.info("磁盘扫描完成")
+    }
+    
+    /// 加载 UI 测试专用的确定性样例数据，避免测试触发真实磁盘扫描。
+    func loadSampleDataForUITests() {
+        let now = Date()
+        rootItems = [
+            DiskItem(
+                name: "Documents",
+                path: URL(fileURLWithPath: "/Users/Test/Documents"),
+                size: 4_000_000_000,
+                isDirectory: true,
+                children: [
+                    DiskItem(
+                        name: "report.pdf",
+                        path: URL(fileURLWithPath: "/Users/Test/Documents/report.pdf"),
+                        size: 24_000_000,
+                        isDirectory: false,
+                        lastModified: now
+                    )
+                ],
+                lastModified: now
+            ),
+            DiskItem(
+                name: "Downloads",
+                path: URL(fileURLWithPath: "/Users/Test/Downloads"),
+                size: 2_500_000_000,
+                isDirectory: true,
+                children: [],
+                lastModified: now
+            )
+        ]
+        currentPath = []
+        isLoading = false
+        scanProgress = 1.0
+        errorMessage = nil
     }
     
     /// 导航到指定的磁盘项目

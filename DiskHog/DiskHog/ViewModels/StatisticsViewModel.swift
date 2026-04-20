@@ -102,6 +102,45 @@ class StatisticsViewModel: ObservableObject {
         isLoading = false
     }
     
+    /// 加载 UI 测试专用统计数据，避免 UI 测试依赖真实快照文件。
+    func loadSampleDataForUITests() {
+        let now = Date()
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        let documents = DiskItem(
+            name: "Documents",
+            path: URL(fileURLWithPath: "/Users/Test/Documents"),
+            size: 4_000_000_000,
+            isDirectory: true,
+            lastModified: now
+        )
+        let downloads = DiskItem(
+            name: "Downloads",
+            path: URL(fileURLWithPath: "/Users/Test/Downloads"),
+            size: 2_500_000_000,
+            isDirectory: true,
+            lastModified: now
+        )
+        
+        snapshots = [
+            DiskSnapshot(
+                date: now,
+                totalSize: 512_000_000_000,
+                availableSize: 120_000_000_000,
+                topItems: [documents, downloads]
+            ),
+            DiskSnapshot(
+                date: yesterday,
+                totalSize: 512_000_000_000,
+                availableSize: 140_000_000_000,
+                topItems: [documents, downloads]
+            )
+        ]
+        lineChartData = chartService.prepareLineChartData(from: snapshots)
+        pieChartData = chartService.preparePieChartData(from: snapshots[0])
+        isLoading = false
+        errorMessage = nil
+    }
+    
     /// 切换图表类型
     /// - Parameter type: 要切换到的图表类型
     func switchChartType(_ type: ChartType) {

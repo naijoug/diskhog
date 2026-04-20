@@ -35,6 +35,13 @@ struct DiskHogApp: App {
         )
         
         _snapshotScheduler = StateObject(wrappedValue: scheduler)
+        
+        if AppEnvironment.isUITesting {
+            NSApplication.shared.setActivationPolicy(.regular)
+            DispatchQueue.main.async {
+                UITestingWindowController.shared.show()
+            }
+        }
     }
     
     // MARK: - Body
@@ -55,5 +62,51 @@ struct DiskHogApp: App {
             .keyboardShortcut("q")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+enum AppEnvironment {
+    static var isUITesting: Bool {
+        let processInfo = ProcessInfo.processInfo
+        return processInfo.arguments.contains("--ui-testing") ||
+            processInfo.environment["DISKHOG_UI_TESTING"] == "1"
+    }
+    
+    static var startsInStatistics: Bool {
+        let processInfo = ProcessInfo.processInfo
+        return processInfo.arguments.contains("--ui-testing-statistics") ||
+            processInfo.environment["DISKHOG_START_STATISTICS"] == "1"
+    }
+}
+
+@MainActor
+private final class UITestingWindowController {
+    static let shared = UITestingWindowController()
+    
+    private var window: NSWindow?
+    
+    private init() {}
+    
+    func show() {
+        guard window == nil else {
+            window?.makeKeyAndOrderFront(nil)
+            return
+        }
+        
+        let window = NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 600, height: 800),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "DiskHog"
+        window.level = .floating
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.contentViewController = NSHostingController(
+            rootView: ContentView(startInStatistics: AppEnvironment.startsInStatistics)
+        )
+        window.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        self.window = window
     }
 }

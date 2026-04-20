@@ -71,6 +71,7 @@ struct DiskItemRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("diskItem.\(item.name)")
         .accessibilityLabel("\(item.isDirectory ? "文件夹" : "文件")：\(item.name)")
         .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
         .accessibilityHint(item.isDirectory ? "双击进入此文件夹" : "")

@@ -14,11 +14,14 @@ final class DiskUsageViewModelTests: XCTestCase {
     var sut: DiskUsageViewModel!
     var mockScanService: DiskScanService!
     var mockStorageService: StorageService!
+    var testDirectory: URL!
     
     override func setUp() async throws {
         try await super.setUp()
         mockScanService = DiskScanService()
-        mockStorageService = try StorageService()
+        testDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DiskHogUsageViewModelTests_\(UUID().uuidString)")
+        mockStorageService = try StorageService(appSupportDirectory: testDirectory)
         sut = DiskUsageViewModel(scanService: mockScanService, storageService: mockStorageService)
     }
     
@@ -26,6 +29,10 @@ final class DiskUsageViewModelTests: XCTestCase {
         sut = nil
         mockScanService = nil
         mockStorageService = nil
+        if let testDirectory, FileManager.default.fileExists(atPath: testDirectory.path) {
+            try? FileManager.default.removeItem(at: testDirectory)
+        }
+        testDirectory = nil
         try await super.tearDown()
     }
     

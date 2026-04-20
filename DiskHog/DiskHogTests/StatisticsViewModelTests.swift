@@ -14,10 +14,13 @@ final class StatisticsViewModelTests: XCTestCase {
     var sut: StatisticsViewModel!
     var mockStorageService: StorageService!
     var mockChartService: ChartDataService!
+    var testDirectory: URL!
     
     override func setUp() async throws {
         try await super.setUp()
-        mockStorageService = try StorageService()
+        testDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("DiskHogStatisticsTests_\(UUID().uuidString)")
+        mockStorageService = try StorageService(appSupportDirectory: testDirectory)
         mockChartService = ChartDataService()
         sut = StatisticsViewModel(storageService: mockStorageService, chartService: mockChartService)
     }
@@ -26,6 +29,10 @@ final class StatisticsViewModelTests: XCTestCase {
         sut = nil
         mockStorageService = nil
         mockChartService = nil
+        if let testDirectory, FileManager.default.fileExists(atPath: testDirectory.path) {
+            try? FileManager.default.removeItem(at: testDirectory)
+        }
+        testDirectory = nil
         try await super.tearDown()
     }
     
@@ -72,8 +79,7 @@ final class StatisticsViewModelTests: XCTestCase {
     }
     
     func testLoadStatistics_WithNoSnapshots_ReturnsEmptyData() async {
-        // Given: 没有快照（清理所有快照）
-        try? mockStorageService.deleteOldSnapshots(olderThan: 0)
+        // Given: 隔离的临时目录中没有快照
         
         // When: 加载统计数据
         await sut.loadStatistics()
