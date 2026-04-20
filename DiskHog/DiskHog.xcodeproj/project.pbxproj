@@ -18,6 +18,7 @@
 		A1000024000000000000001 /* ChartDataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000025000000000000001 /* ChartDataService.swift */; };
 		A1000026000000000000001 /* DiskUsageViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000027000000000000001 /* DiskUsageViewModel.swift */; };
 		A1000028000000000000001 /* StatisticsViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000029000000000000001 /* StatisticsViewModel.swift */; };
+		A1000083000000000000001 /* ContentViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000084000000000000001 /* ContentViewModel.swift */; };
 		A1000030000000000000001 /* DiskUsageListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000031000000000000001 /* DiskUsageListView.swift */; };
 		A1000032000000000000001 /* DiskItemRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000033000000000000001 /* DiskItemRow.swift */; };
 		A1000034000000000000001 /* StatisticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000035000000000000001 /* StatisticsView.swift */; };
@@ -32,6 +33,7 @@
 		A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000057000000000000001 /* DiskUsageViewModelTests.swift */; };
 		A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000059000000000000001 /* StatisticsViewModelTests.swift */; };
 		A1000081000000000000001 /* PermissionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000082000000000000001 /* PermissionManagerTests.swift */; };
+		A1000085000000000000001 /* ContentViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000086000000000000001 /* ContentViewModelTests.swift */; };
 		A1000070000000000000001 /* DiskHogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000071000000000000001 /* DiskHogUITests.swift */; };
 /* End PBXBuildFile section */
 
@@ -50,6 +52,7 @@
 		A1000025000000000000001 /* ChartDataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChartDataService.swift; sourceTree = "<group>"; };
 		A1000027000000000000001 /* DiskUsageViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageViewModel.swift; sourceTree = "<group>"; };
 		A1000029000000000000001 /* StatisticsViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsViewModel.swift; sourceTree = "<group>"; };
+		A1000084000000000000001 /* ContentViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewModel.swift; sourceTree = "<group>"; };
 		A1000031000000000000001 /* DiskUsageListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageListView.swift; sourceTree = "<group>"; };
 		A1000033000000000000001 /* DiskItemRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskItemRow.swift; sourceTree = "<group>"; };
 		A1000035000000000000001 /* StatisticsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsView.swift; sourceTree = "<group>"; };
@@ -65,6 +68,7 @@
 		A1000057000000000000001 /* DiskUsageViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskUsageViewModelTests.swift; sourceTree = "<group>"; };
 		A1000059000000000000001 /* StatisticsViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatisticsViewModelTests.swift; sourceTree = "<group>"; };
 		A1000082000000000000001 /* PermissionManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionManagerTests.swift; sourceTree = "<group>"; };
+		A1000086000000000000001 /* ContentViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewModelTests.swift; sourceTree = "<group>"; };
 		A1000067000000000000001 /* DiskHogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiskHogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1000071000000000000001 /* DiskHogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskHogUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -158,6 +162,7 @@
 			children = (
 				A1000027000000000000001 /* DiskUsageViewModel.swift */,
 				A1000029000000000000001 /* StatisticsViewModel.swift */,
+				A1000084000000000000001 /* ContentViewModel.swift */,
 			);
 			path = ViewModels;
 			sourceTree = "<group>";
@@ -183,6 +188,7 @@
 				A1000057000000000000001 /* DiskUsageViewModelTests.swift */,
 				A1000059000000000000001 /* StatisticsViewModelTests.swift */,
 				A1000082000000000000001 /* PermissionManagerTests.swift */,
+				A1000086000000000000001 /* ContentViewModelTests.swift */,
 			);
 			path = DiskHogTests;
 			sourceTree = "<group>";
@@ -356,6 +362,7 @@
 				A1000024000000000000001 /* ChartDataService.swift in Sources */,
 				A1000026000000000000001 /* DiskUsageViewModel.swift in Sources */,
 				A1000028000000000000001 /* StatisticsViewModel.swift in Sources */,
+				A1000083000000000000001 /* ContentViewModel.swift in Sources */,
 				A1000030000000000000001 /* DiskUsageListView.swift in Sources */,
 				A1000032000000000000001 /* DiskItemRow.swift in Sources */,
 				A1000034000000000000001 /* StatisticsView.swift in Sources */,
@@ -377,6 +384,7 @@
 				A1000056000000000000001 /* DiskUsageViewModelTests.swift in Sources */,
 				A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */,
 				A1000081000000000000001 /* PermissionManagerTests.swift in Sources */,
+				A1000085000000000000001 /* ContentViewModelTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

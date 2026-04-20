@@ -9,38 +9,28 @@ import SwiftUI
 import AppKit
 
 struct ContentView: View {
-    private enum AppTab {
-        case diskUsage
-        case statistics
-    }
-    
-    @State private var hasPermission = false
-    @State private var showWelcome = false
-    @State private var selectedTab: AppTab
+    @StateObject private var viewModel: ContentViewModel
     
     init(startInStatistics: Bool = AppEnvironment.startsInStatistics) {
-        _selectedTab = State(initialValue: startInStatistics ? .statistics : .diskUsage)
+        _viewModel = StateObject(
+            wrappedValue: ContentViewModel(startInStatistics: startInStatistics)
+        )
     }
     
     var body: some View {
         Group {
-            if showWelcome && !hasPermission {
-                WelcomeView(hasPermission: $hasPermission)
+            if viewModel.showWelcome && !viewModel.hasPermission {
+                WelcomeView(hasPermission: $viewModel.hasPermission)
             } else {
                 mainContent
             }
         }
         .onAppear {
-            if AppEnvironment.startsInStatistics {
-                selectedTab = .statistics
-            }
-            checkPermissionStatus()
+            viewModel.handleAppear(startInStatistics: AppEnvironment.startsInStatistics)
             setupNotificationObserver()
         }
-        .onChange(of: hasPermission) { newValue in
-            if newValue {
-                showWelcome = false
-            }
+        .onChange(of: viewModel.hasPermission) { newValue in
+            viewModel.handlePermissionChange(newValue)
         }
     }
     
@@ -75,7 +65,7 @@ struct ContentView: View {
             
             HStack(spacing: 8) {
                 Button {
-                    selectedTab = .diskUsage
+                    viewModel.selectTab(.diskUsage)
                 } label: {
                     Label("磁盘占用", systemImage: "externaldrive.fill")
                         .frame(maxWidth: .infinity)
@@ -84,7 +74,7 @@ struct ContentView: View {
                 .accessibilityIdentifier("diskUsageTab")
                 
                 Button {
-                    selectedTab = .statistics
+                    viewModel.selectTab(.statistics)
                 } label: {
                     Label("统计", systemImage: "chart.line.uptrend.xyaxis")
                         .frame(maxWidth: .infinity)
@@ -97,7 +87,7 @@ struct ContentView: View {
             Divider()
             
             Group {
-                switch selectedTab {
+                switch viewModel.selectedTab {
                 case .diskUsage:
                     DiskUsageListView()
                         .accessibilityIdentifier("diskUsageTabContent")
@@ -114,26 +104,6 @@ struct ContentView: View {
         .frame(width: 600, height: 800)
     }
     
-    /// 检查权限状态
-    private func checkPermissionStatus() {
-        if AppEnvironment.isUITesting {
-            hasPermission = true
-            showWelcome = false
-            return
-        }
-        
-        let permissionManager = PermissionManager.shared
-        
-        // 检查是否是首次启动或没有权限
-        if permissionManager.isFirstLaunch() {
-            showWelcome = true
-            hasPermission = permissionManager.hasFullDiskAccess()
-        } else {
-            hasPermission = permissionManager.hasFullDiskAccess()
-            showWelcome = !hasPermission
-        }
-    }
-    
     /// 设置通知观察者，监听应用激活事件
     private func setupNotificationObserver() {
         NotificationCenter.default.addObserver(
@@ -142,7 +112,7 @@ struct ContentView: View {
             queue: .main
         ) { _ in
             // 当应用重新激活时，重新检查权限状态
-            checkPermissionStatus()
+            viewModel.refreshPermissionStatus()
         }
     }
 }

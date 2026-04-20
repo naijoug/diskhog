@@ -71,9 +71,9 @@ Bring the current MVP closer to a reliable, testable macOS utility by addressing
 | `testChartTypeSwitcherExists` | `StatisticsViewModelTests.testInitialState` | Verifies statistics state defaults to `.line`; actual segmented control presence remains a view-layer gap. |
 | `testSwitchChartType` | `StatisticsViewModelTests.testSwitchChartType_ToLine_UpdatesSelectedType`, `testSwitchChartType_ToPie_UpdatesSelectedType` | Covers chart mode transitions at state level. |
 | `testEmptyStateDisplay` | `StatisticsViewModelTests.testLoadStatistics_WithNoSnapshots_ReturnsEmptyData` | Covers the no-data condition that drives the empty state. |
-| `testSwitchToStatisticsTab` | Partial only: `StatisticsViewModelTests.testLoadSampleDataForUITests_PopulatesSnapshotsAndChartData` | Data readiness is covered, but tab-to-view wiring inside `ContentView` is still only lightly validated by top-level XCUI tab presence. |
+| `testSwitchToStatisticsTab` | `ContentViewModelTests.testInit_WithStartInStatistics_SelectsStatisticsTab`, `testSelectTab_UpdatesSelectedTab` | Tab selection state is now directly covered without relying on macOS XCUI content-tree assertions. |
 
 ## Remaining UI Wiring Risk
 
-- `ContentView` tab-button interaction still lacks a reliable automated assertion that the statistics pane becomes visible after selection under the current macOS UI runner.
-- If deeper UI confidence is required, the next clean route is introducing a small testable state object for tab selection rather than pushing further on brittle XCUI content-tree assertions.
+- `ContentViewModel` now covers the state transition behind tab selection, but not the final rendered macOS accessibility tree after that state change.
+- If deeper UI confidence is required, the next clean route is snapshot or view-inspection testing for `ContentView`, rather than pushing further on brittle XCUI content-tree assertions.

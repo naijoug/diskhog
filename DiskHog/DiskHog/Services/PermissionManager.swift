@@ -7,8 +7,14 @@
 
 import Foundation
 
+protocol PermissionManaging: AnyObject {
+    func hasFullDiskAccess() -> Bool
+    func isFirstLaunch() -> Bool
+    func markFirstLaunchCompleted()
+}
+
 /// 权限管理器，负责检测和管理应用权限
-class PermissionManager {
+class PermissionManager: PermissionManaging {
     static let shared = PermissionManager()
     
     private let fileManager: FileManager
