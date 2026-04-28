@@ -11,23 +11,24 @@ DiskHog is a menu bar macOS application that combines:
 - a statistics screen that converts snapshots into chart-ready series
 - an hourly background check that creates at most one snapshot per day
 
-The codebase follows an MVVM-style split, but dependency ownership is intentionally lightweight rather than fully centralized.
+The codebase follows an MVVM-style split with a lightweight app-level dependency bundle shared across the scheduler and the primary screens.
 
 ## Module Map
 
 ### App Shell
 
 - `DiskHogApp.swift`
-  - creates `StorageService`
-  - creates `DiskScanService`
+  - creates shared `AppDependencies`
   - creates and starts `SnapshotScheduler`
   - renders `ContentView` inside `MenuBarExtra`
+  - reuses the same dependencies in UI-test window mode
 
 ### Presentation
 
 - `Views/ContentView.swift`
   - switches between onboarding and the main tab shell
   - owns `ContentViewModel`
+  - passes shared services into disk usage and statistics screens
 - `Views/WelcomeView.swift`
   - explains Full Disk Access and polls for permission changes
 - `Views/DiskUsageListView.swift`
@@ -60,7 +61,7 @@ The codebase follows an MVVM-style split, but dependency ownership is intentiona
   - falls back to protected directories such as Safari, Mail, and Messages
 - `DiskScanService`
   - recursively scans the file system
-  - uses a five-minute in-memory cache per service instance
+  - uses a five-minute in-memory cache shared by the app shell and disk-usage screen
   - stops deep recursion at `maxDepth` and computes directory totals when needed
 - `StorageService`
   - persists snapshots as JSON files in Application Support
@@ -132,12 +133,9 @@ The codebase follows an MVVM-style split, but dependency ownership is intentiona
 
 ### Important Current Constraints
 
-- The scheduler, disk usage screen, and statistics screen do not share a single dependency container.
-- `DiskUsageListView` and `StatisticsView` instantiate their own services with `try! StorageService()`.
-- Because `DiskScanService` caches per instance, scan caches are local to the view that owns them.
+- The app uses a lightweight dependency bundle rather than a broader environment-based container.
+- `DiskUsageListView` and `StatisticsView` still own their view models, but those view models now receive shared services from the app shell.
 - UI tests intentionally skip some flaky content-level assertions and rely on deterministic sample data.
-
-Those are not necessarily bugs, but they are part of the real architecture and should be kept in mind when extending the app.
 
 ## Safe Extension Points
 

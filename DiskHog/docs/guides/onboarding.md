@@ -65,7 +65,7 @@ That order mirrors the actual runtime flow and keeps you from reading the whole 
 - `ContentView` decides whether the user sees onboarding or the main app.
 - `DiskUsageListView` handles real-time inspection of the file tree.
 - `StatisticsView` handles historical reporting from persisted snapshots.
-- Services are small and direct; they are not wrapped in a global container.
+- Services are small and direct, with a lightweight shared dependency bundle created in `DiskHogApp`.
 
 If you keep that model in mind, most files are easy to place.
 

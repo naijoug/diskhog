@@ -16,9 +16,8 @@ DiskHog is organized as a small SwiftUI MVVM application with explicit service b
 - `DiskUsageViewModel` drives scanning, navigation, refresh, and snapshot creation for the disk usage screen.
 - `StatisticsViewModel` loads persisted snapshots and transforms them into chart-ready data through `ChartDataService`.
 - `PermissionManager`, `DiskScanService`, `StorageService`, `ChartDataService`, and `SnapshotScheduler` form the service layer.
+- `AppDependencies` keeps the app, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances.
 - `DiskHogTests` covers the service and view-model layers; `DiskHogUITests` keeps a small smoke-test layer around launch and navigation.
-
-One important implementation detail: the app-level scheduler and the tab-level views each construct their own service instances. That keeps responsibilities separated, but cache state is local to each instance rather than globally shared.
 
 ## Repository Layout
 
@@ -89,7 +88,7 @@ xcodebuild test \
 - Real disk scans target the current user's home directory and rely on Full Disk Access for the best results.
 - UI tests avoid live permission prompts with `--ui-testing` and can start directly in the statistics tab with `--ui-testing-statistics`.
 - Snapshots are persisted as JSON files in `~/Library/Application Support/DiskHog/`.
-- The menu bar app creates a daily snapshot through `SnapshotScheduler` and trims history older than 90 days.
+- The menu bar app creates a daily snapshot through an idempotent `SnapshotScheduler` and trims history older than 90 days.
 
 ## Documentation Map
 

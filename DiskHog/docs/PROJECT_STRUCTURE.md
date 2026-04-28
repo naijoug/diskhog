@@ -51,6 +51,7 @@ diskhog/
 ### `DiskHog/DiskHog`
 
 - `DiskHogApp.swift`: bootstraps storage, scanning, and the background snapshot scheduler; exposes the UI via `MenuBarExtra`.
+- `DiskHogApp.swift` also defines the lightweight `AppDependencies` bundle used to share services across the app shell and top-level screens.
 - `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
 - `Services/`:
   - `PermissionManager`: Full Disk Access detection and first-launch tracking.
