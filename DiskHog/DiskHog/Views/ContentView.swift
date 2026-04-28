@@ -7,11 +7,25 @@
 
 import SwiftUI
 import AppKit
+import Combine
 
 struct ContentView: View {
     @StateObject private var viewModel: ContentViewModel
+    private let dependencies: AppDependencies
     
+    @MainActor
     init(startInStatistics: Bool = AppEnvironment.startsInStatistics) {
+        self.init(
+            dependencies: AppDependencies.makeDefault(),
+            startInStatistics: startInStatistics
+        )
+    }
+    
+    init(
+        dependencies: AppDependencies,
+        startInStatistics: Bool = AppEnvironment.startsInStatistics
+    ) {
+        self.dependencies = dependencies
         _viewModel = StateObject(
             wrappedValue: ContentViewModel(startInStatistics: startInStatistics)
         )
@@ -27,10 +41,12 @@ struct ContentView: View {
         }
         .onAppear {
             viewModel.handleAppear(startInStatistics: AppEnvironment.startsInStatistics)
-            setupNotificationObserver()
         }
         .onChange(of: viewModel.hasPermission) { newValue in
             viewModel.handlePermissionChange(newValue)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            viewModel.refreshPermissionStatus()
         }
     }
     
@@ -89,12 +105,18 @@ struct ContentView: View {
             Group {
                 switch viewModel.selectedTab {
                 case .diskUsage:
-                    DiskUsageListView()
+                    DiskUsageListView(
+                        scanService: dependencies.scanService,
+                        storageService: dependencies.storageService
+                    )
                         .accessibilityIdentifier("diskUsageTabContent")
                         .accessibilityLabel("磁盘占用标签页")
                         .accessibilityHint("显示文件和目录的磁盘占用情况")
                 case .statistics:
-                    StatisticsView()
+                    StatisticsView(
+                        storageService: dependencies.storageService,
+                        chartService: dependencies.chartService
+                    )
                         .accessibilityIdentifier("statisticsTabContent")
                         .accessibilityLabel("统计标签页")
                         .accessibilityHint("显示磁盘占用的历史趋势图表")
@@ -102,18 +124,6 @@ struct ContentView: View {
             }
         }
         .frame(width: 600, height: 800)
-    }
-    
-    /// 设置通知观察者，监听应用激活事件
-    private func setupNotificationObserver() {
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didBecomeActiveNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            // 当应用重新激活时，重新检查权限状态
-            viewModel.refreshPermissionStatus()
-        }
     }
 }
 

@@ -9,6 +9,32 @@ import XCTest
 @testable import DiskHog
 
 final class StorageServiceTests: XCTestCase {
+    @MainActor
+    final class MockDiskScanService: DiskScanning {
+        var topLevelDirectories: [URL] = []
+        var scannedItems: [URL: Result<DiskItem, Error>] = [:]
+        
+        func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem {
+            if let result = scannedItems[url] {
+                switch result {
+                case .success(let item):
+                    return item
+                case .failure(let error):
+                    throw error
+                }
+            }
+            
+            throw DiskHogError.invalidPath
+        }
+        
+        func clearCache() {}
+        
+        func clearCache(for url: URL) {}
+        
+        func getTopLevelDirectories() -> [URL] {
+            topLevelDirectories
+        }
+    }
     
     var sut: StorageService!
     var testDirectory: URL!
@@ -158,6 +184,35 @@ final class StorageServiceTests: XCTestCase {
         // Then: 快照数量应该不变
         let snapshotsAfter = try sut.loadSnapshots()
         XCTAssertEqual(snapshotsAfter.count, countBefore)
+    }
+    
+    @MainActor
+    func testSnapshotScheduler_StartIsIdempotent() async throws {
+        let scanService = MockDiskScanService()
+        let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
+        scanService.topLevelDirectories = [documentsURL]
+        scanService.scannedItems[documentsURL] = .success(
+            DiskItem(
+                name: "Documents",
+                path: documentsURL,
+                size: 4_096,
+                isDirectory: true,
+                children: [],
+                lastModified: Date()
+            )
+        )
+        
+        let scheduler = SnapshotScheduler(storageService: sut, scanService: scanService)
+        
+        scheduler.start()
+        scheduler.start()
+        
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        
+        let snapshots = try sut.loadSnapshots()
+        XCTAssertEqual(snapshots.count, 1)
+        
+        scheduler.stop()
     }
     
     // MARK: - 辅助方法

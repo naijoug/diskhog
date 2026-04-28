@@ -8,9 +8,30 @@
 import SwiftUI
 import AppKit
 
+@MainActor
+struct AppDependencies {
+    let storageService: StorageService
+    let scanService: DiskScanService
+    let chartService: ChartDataService
+    
+    static func makeDefault() -> AppDependencies {
+        do {
+            return AppDependencies(
+                storageService: try StorageService(),
+                scanService: DiskScanService(),
+                chartService: ChartDataService()
+            )
+        } catch {
+            fatalError("无法初始化应用依赖: \(error.localizedDescription)")
+        }
+    }
+}
+
 @main
 struct DiskHogApp: App {
     // MARK: - Properties
+    
+    private let dependencies: AppDependencies
     
     /// 快照调度器
     @StateObject private var snapshotScheduler: SnapshotScheduler
@@ -18,28 +39,29 @@ struct DiskHogApp: App {
     // MARK: - Initialization
     
     init() {
-        // 初始化服务
-        let storageService: StorageService
-        do {
-            storageService = try StorageService()
-        } catch {
-            fatalError("无法初始化存储服务: \(error.localizedDescription)")
-        }
-        
-        let scanService = DiskScanService()
+        let dependencies = AppDependencies.makeDefault()
+        self.dependencies = dependencies
         
         // 初始化快照调度器
         let scheduler = SnapshotScheduler(
-            storageService: storageService,
-            scanService: scanService
+            storageService: dependencies.storageService,
+            scanService: dependencies.scanService
         )
         
         _snapshotScheduler = StateObject(wrappedValue: scheduler)
         
+        DispatchQueue.main.async {
+            scheduler.start()
+        }
+        
         if AppEnvironment.isUITesting {
             NSApplication.shared.setActivationPolicy(.regular)
+            let rootView = ContentView(
+                dependencies: dependencies,
+                startInStatistics: AppEnvironment.startsInStatistics
+            )
             DispatchQueue.main.async {
-                UITestingWindowController.shared.show()
+                UITestingWindowController.shared.show(rootView: rootView)
             }
         }
     }
@@ -48,11 +70,7 @@ struct DiskHogApp: App {
     
     var body: some Scene {
         MenuBarExtra("DiskHog", systemImage: "externaldrive.fill") {
-            ContentView()
-                .onAppear {
-                    // 启动快照调度器
-                    snapshotScheduler.start()
-                }
+            ContentView(dependencies: dependencies)
             
             Divider()
             
@@ -87,7 +105,7 @@ private final class UITestingWindowController {
     
     private init() {}
     
-    func show() {
+    func show(rootView: ContentView) {
         guard window == nil else {
             window?.makeKeyAndOrderFront(nil)
             return
@@ -103,7 +121,7 @@ private final class UITestingWindowController {
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.contentViewController = NSHostingController(
-            rootView: ContentView(startInStatistics: AppEnvironment.startsInStatistics)
+            rootView: rootView
         )
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)

@@ -14,10 +14,27 @@ struct StatisticsView: View {
     // MARK: - Properties
     
     /// 统计 ViewModel
-    @StateObject private var viewModel = StatisticsViewModel(
-        storageService: try! StorageService(),
-        chartService: ChartDataService()
-    )
+    @StateObject private var viewModel: StatisticsViewModel
+    
+    @MainActor
+    init() {
+        self.init(
+            storageService: AppDependencies.makeDefault().storageService,
+            chartService: ChartDataService()
+        )
+    }
+    
+    init(
+        storageService: StorageService,
+        chartService: ChartDataService
+    ) {
+        _viewModel = StateObject(
+            wrappedValue: StatisticsViewModel(
+                storageService: storageService,
+                chartService: chartService
+            )
+        )
+    }
     
     // MARK: - Body
     

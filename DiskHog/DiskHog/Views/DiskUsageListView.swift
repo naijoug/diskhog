@@ -13,10 +13,27 @@ struct DiskUsageListView: View {
     // MARK: - Properties
     
     /// 磁盘占用 ViewModel
-    @StateObject private var viewModel = DiskUsageViewModel(
-        scanService: DiskScanService(),
-        storageService: try! StorageService()
-    )
+    @StateObject private var viewModel: DiskUsageViewModel
+    
+    @MainActor
+    init() {
+        self.init(
+            scanService: DiskScanService(),
+            storageService: AppDependencies.makeDefault().storageService
+        )
+    }
+    
+    init(
+        scanService: any DiskScanning,
+        storageService: StorageService
+    ) {
+        _viewModel = StateObject(
+            wrappedValue: DiskUsageViewModel(
+                scanService: scanService,
+                storageService: storageService
+            )
+        )
+    }
     
     // MARK: - Computed Properties
     
@@ -134,13 +151,13 @@ struct DiskUsageListView: View {
                     await viewModel.refreshData()
                 }
             }) {
-            Image(systemName: "arrow.clockwise")
-        }
-        .buttonStyle(.plain)
-        .disabled(viewModel.isLoading)
-        .accessibilityIdentifier("refreshButton")
-        .accessibilityLabel("刷新")
-        .accessibilityHint("重新扫描当前目录")
+                Image(systemName: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isLoading)
+            .accessibilityIdentifier("refreshButton")
+            .accessibilityLabel("刷新")
+            .accessibilityHint("重新扫描当前目录")
         }
         .padding()
     }

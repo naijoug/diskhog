@@ -14,15 +14,16 @@ class SnapshotScheduler: ObservableObject {
     // MARK: - Properties
     
     private let storageService: StorageService
-    private let scanService: DiskScanService
+    private let scanService: any DiskScanning
     private var timer: Timer?
+    private var hasStarted = false
     
     /// 检查间隔（秒）- 每小时检查一次
     private let checkInterval: TimeInterval = 3600
     
     // MARK: - Initialization
     
-    init(storageService: StorageService, scanService: DiskScanService) {
+    init(storageService: StorageService, scanService: any DiskScanning) {
         self.storageService = storageService
         self.scanService = scanService
     }
@@ -31,6 +32,13 @@ class SnapshotScheduler: ObservableObject {
     
     /// 启动快照调度器
     func start() {
+        guard !hasStarted else {
+            Logger.shared.debug("快照调度器已启动，跳过重复启动")
+            return
+        }
+        
+        hasStarted = true
+        
         // 立即检查是否需要创建快照
         Task {
             await checkAndCreateSnapshot()
@@ -51,6 +59,7 @@ class SnapshotScheduler: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+        hasStarted = false
     }
     
     // MARK: - Private Methods
@@ -59,11 +68,11 @@ class SnapshotScheduler: ObservableObject {
     private func checkAndCreateSnapshot() async {
         // 检查是否需要创建今日快照
         guard shouldCreateSnapshot() else {
-            print("今日快照已存在，跳过创建")
+            Logger.shared.info("今日快照已存在，跳过创建")
             return
         }
         
-        print("开始创建每日快照...")
+        Logger.shared.info("开始创建每日快照")
         
         do {
             // 在后台线程执行扫描
@@ -71,14 +80,14 @@ class SnapshotScheduler: ObservableObject {
             
             // 保存快照
             try storageService.saveSnapshot(snapshot)
-            print("每日快照创建成功")
+            Logger.shared.info("每日快照创建成功")
             
             // 清理旧快照（保留 90 天）
             try storageService.deleteOldSnapshots(olderThan: 90)
-            print("旧快照清理完成")
+            Logger.shared.info("旧快照清理完成")
             
         } catch {
-            print("创建每日快照失败: \(error.localizedDescription)")
+            Logger.shared.error("创建每日快照失败: \(error.localizedDescription)")
         }
     }
     
@@ -120,7 +129,7 @@ class SnapshotScheduler: ObservableObject {
                 let item = try await scanService.scanDirectory(at: directory, maxDepth: 3)
                 allItems.append(item)
             } catch {
-                print("扫描目录失败 \(directory.path): \(error.localizedDescription)")
+                Logger.shared.warning("扫描目录失败 \(directory.path): \(error.localizedDescription)")
                 continue
             }
         }
