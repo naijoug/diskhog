@@ -1,2 +1,5 @@
 xcuserdata/
 *.xcuserstate
+.omx/
+DiskHog/build/
+DiskHog/DiskHog-*.dmg

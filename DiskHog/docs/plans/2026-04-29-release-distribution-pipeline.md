@@ -2,7 +2,7 @@
 
 - **Date**: 2026-04-29
 - **Author**: Claude (with @naijoug)
-- **Status**: draft
+- **Status**: in progress
 
 ## Goal
 
@@ -27,22 +27,22 @@ Bring DiskHog 1.0 from "builds locally" to "ship-able outside the developer's ma
 
 ## Current State
 
-- `DiskHog/scripts/build-release.sh`: builds Release, but uses ad-hoc signing (`CODE_SIGN_IDENTITY="-"`). Not Gatekeeper-acceptable on other machines.
-- `DiskHog/scripts/create-dmg.sh`: builds a UDZO DMG; does not sign or notarize the DMG; assumes the `.app` is already built.
-- `DiskHog/scripts/build-and-package.sh`: orchestrator over `verify-build-config`, `build-release`, `create-dmg`.
+- `DiskHog/scripts/build-release.sh`: supports local ad-hoc signing by default and Developer ID signing through `DEVELOPER_ID_APPLICATION`.
+- `DiskHog/scripts/create-dmg.sh`: builds a UDZO DMG and signs it when `DEVELOPER_ID_APPLICATION` is set.
+- `DiskHog/scripts/notarize-and-staple.sh`: submits a signed DMG to Apple notary service, staples the ticket, validates stapling, and runs Gatekeeper validation.
+- `DiskHog/scripts/build-and-package.sh`: orchestrates verification, release build, DMG packaging, and optional notarization behind `--notarize`.
 - `DiskHog/DiskHog/DiskHog.entitlements`: Hardened Runtime keys all `false` (good — no entitlements widening). No `com.apple.security.app-sandbox` — correct for direct distribution.
-- `DiskHog/docs/DISTRIBUTION_CHECKLIST.md`: lists code-signing items but currently has no concrete commands for Developer ID, notarization, or `xcrun notarytool` / `stapler`.
-- `DiskHog/docs/BUILD_CONFIGURATION.md`: documents Hardened Runtime; needs an additions for notarization.
-- No `notarize-and-staple.sh` exists.
-- No keychain profile is documented for storing notarization credentials.
+- `DiskHog/docs/DISTRIBUTION_CHECKLIST.md`: now names the signing, notarization, stapling, Gatekeeper, and clean-account verification commands.
+- `DiskHog/docs/BUILD_CONFIGURATION.md`: documents Developer ID env vars, the `DiskHogNotary` profile, and the release command sequence.
+- Remaining credential-gated work: verify a real Developer ID identity, run notarization with Apple credentials, and complete clean-account Full Disk Access verification.
 
 Reusable: `build-release.sh`, `create-dmg.sh`, `build-and-package.sh`, entitlements file.
 
-New code needed:
+Implemented script/doc work:
 - A new `notarize-and-staple.sh` script.
 - Modifications to `build-release.sh` to accept a Developer ID identity via env var instead of hard-coded `"-"`.
 - Modifications to `create-dmg.sh` to sign the DMG after creation.
-- A short signing/notarization section in `BUILD_CONFIGURATION.md` and a refreshed `DISTRIBUTION_CHECKLIST.md`.
+- A signing/notarization section in `BUILD_CONFIGURATION.md` and a refreshed `DISTRIBUTION_CHECKLIST.md`.
 
 ## Milestones
 

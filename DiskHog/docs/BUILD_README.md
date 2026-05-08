@@ -7,7 +7,7 @@ This directory contains scripts and documentation for building and packaging Dis
 To build and package DiskHog in one command:
 
 ```bash
-./build-and-package.sh
+./DiskHog/scripts/build-and-package.sh
 ```
 
 This will:
@@ -21,26 +21,26 @@ This will:
 Verifies that the Xcode project is properly configured for Release builds.
 
 ```bash
-./verify-build-config.sh
+./DiskHog/scripts/verify-build-config.sh
 ```
 
 ### build-release.sh
 Builds the application in Release configuration with optimizations enabled.
 
 ```bash
-./build-release.sh
+./DiskHog/scripts/build-release.sh
 ```
 
-Output: `./build/Build/Products/Release/DiskHog.app`
+Output: `./DiskHog/build/Build/Products/Release/DiskHog.app`
 
 ### create-dmg.sh
 Creates a DMG installer from the built application.
 
 ```bash
-./create-dmg.sh
+./DiskHog/scripts/create-dmg.sh
 ```
 
-Output: `./DiskHog-1.0.dmg`
+Output: `./DiskHog/DiskHog-1.0.dmg`
 
 ## Build Configuration
 
@@ -66,7 +66,7 @@ These settings are configured in `DiskHog/DiskHog.entitlements`.
 ### Code Signing
 
 #### For Local Testing
-The build scripts use ad-hoc signing (`CODE_SIGN_IDENTITY="-"`), which allows:
+When `DEVELOPER_ID_APPLICATION` is not set, the build scripts use ad-hoc signing (`CODE_SIGN_IDENTITY="-"`), which allows:
 - Running on your development machine
 - Testing functionality
 - Creating DMG installers
@@ -81,26 +81,24 @@ To distribute DiskHog to other users:
    - Create a Developer ID Application certificate
    - Install it in your Keychain
 
-2. **Update Build Script**
-   Edit `build-release.sh` and change:
+2. **Set signing environment variables**
    ```bash
-   CODE_SIGN_IDENTITY="-"
-   ```
-   to:
-   ```bash
-   CODE_SIGN_IDENTITY="Developer ID Application: Your Name (TEAM_ID)"
+   export DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAM_ID)"
+   export DEVELOPMENT_TEAM="TEAM_ID"
    ```
 
-3. **Notarize the Application**
+3. **Store notarization credentials once**
    ```bash
-   # Submit for notarization
-   xcrun notarytool submit DiskHog-1.0.dmg \
+   xcrun notarytool store-credentials "DiskHogNotary" \
        --apple-id "your@email.com" \
        --team-id "TEAM_ID" \
        --password "app-specific-password"
-   
-   # Staple the notarization ticket
-   xcrun stapler staple DiskHog-1.0.dmg
+   ```
+
+4. **Build, sign, notarize, and staple**
+   ```bash
+   export NOTARY_PROFILE="DiskHogNotary"
+   ./DiskHog/scripts/build-and-package.sh --notarize --yes
    ```
 
 ## Testing
@@ -113,7 +111,7 @@ open TESTING_GUIDE.md
 
 ### Quick Test
 
-1. Mount the DMG: `open DiskHog-1.0.dmg`
+1. Mount the DMG: `open DiskHog/DiskHog-1.0.dmg`
 2. Drag DiskHog.app to Applications
 3. Launch from Applications folder
 4. Verify basic functionality
@@ -155,14 +153,14 @@ DiskHog/
 - For distribution, verify your certificate is installed
 
 **Error: "No such file or directory"**
-- Ensure you're running scripts from the DiskHog directory
+- Ensure you're running commands from the repository root unless a script says otherwise
 - Check that all source files are present
 
 ### DMG Creation Fails
 
 **Error: "Application not found"**
 - Run `build-release.sh` first
-- Verify the app exists at `./build/Build/Products/Release/DiskHog.app`
+- Verify the app exists at `./DiskHog/build/Build/Products/Release/DiskHog.app`
 
 **Error: "hdiutil: create failed"**
 - Check available disk space
@@ -190,13 +188,13 @@ To start fresh:
 
 ```bash
 # Remove build artifacts
-rm -rf build
+rm -rf DiskHog/build
 
 # Remove DMG
-rm -f DiskHog-*.dmg
+rm -f DiskHog/DiskHog-*.dmg
 
 # Clean Xcode build
-xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release
+xcodebuild clean -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -configuration Release
 ```
 
 ## Documentation

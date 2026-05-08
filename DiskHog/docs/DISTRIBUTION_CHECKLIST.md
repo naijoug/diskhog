@@ -49,11 +49,12 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 - [ ] Provisioning profile valid (if applicable)
 
 ### Build Process
-- [ ] Clean build performed
+- [ ] Clean build performed with `./DiskHog/scripts/build-release.sh`
 - [ ] Release build completes successfully
 - [ ] No build warnings
 - [ ] Build artifacts generated correctly
 - [ ] Application bundle is valid
+  - [ ] `codesign --verify --deep --strict --verbose=2 ./DiskHog/build/Build/Products/Release/DiskHog.app`
 
 ### Application Validation
 - [ ] Application launches successfully
@@ -66,7 +67,7 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 ## Packaging Checklist
 
 ### DMG Creation
-- [ ] DMG created successfully
+- [ ] DMG created successfully with `./DiskHog/scripts/create-dmg.sh`
 - [ ] DMG mounts without errors
 - [ ] DMG contains correct files
 - [ ] DMG appearance is correct
@@ -131,17 +132,30 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 ## Security Checklist
 
 ### Code Signing
+- [ ] `DEVELOPER_ID_APPLICATION` points to a valid Developer ID Application certificate
 - [ ] Application is properly signed
-- [ ] Signature is valid
-- [ ] Hardened Runtime is enabled
+- [ ] Signature is valid: `codesign --verify --deep --strict --verbose=2 ./DiskHog/build/Build/Products/Release/DiskHog.app`
+- [ ] Hardened Runtime is enabled: `codesign -dvv --verbose=4 ./DiskHog/build/Build/Products/Release/DiskHog.app`
 - [ ] Entitlements are correct
 - [ ] No unsigned code or libraries
 
 ### Notarization (for distribution)
-- [ ] Application submitted for notarization
+- [ ] Notary credentials are stored with `xcrun notarytool store-credentials "DiskHogNotary" ...`
+- [ ] Notary profile works: `xcrun notarytool history --keychain-profile DiskHogNotary`
+- [ ] Distribution package created with `./DiskHog/scripts/build-and-package.sh --notarize --yes`
 - [ ] Notarization completed successfully
-- [ ] Notarization ticket stapled to DMG
-- [ ] Gatekeeper accepts the application
+- [ ] Notarization ticket stapled to DMG: `xcrun stapler validate ./DiskHog/DiskHog-1.0.dmg`
+- [ ] Gatekeeper accepts the DMG: `spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.0.dmg`
+
+### Clean-Account Verification
+- [ ] Fresh macOS user has no prior `~/Library/Application Support/DiskHog/` state
+- [ ] Stapled DMG opens offline without unidentified-developer warnings
+- [ ] DiskHog installs into `/Applications`
+- [ ] Full Disk Access can be granted from the onboarding flow
+- [ ] App detects the permission change without a full reinstall
+- [ ] Disk scan populates real home-directory data
+- [ ] Snapshot JSON appears under `~/Library/Application Support/DiskHog/`
+- [ ] Verification date, macOS version, machine type, and rough edges are recorded in Notes
 
 ### Privacy
 - [ ] Privacy policy is included (if applicable)

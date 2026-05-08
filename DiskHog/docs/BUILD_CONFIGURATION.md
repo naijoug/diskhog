@@ -28,11 +28,17 @@ For local development and testing:
 - **Team**: None required for ad-hoc signing
 
 #### Distribution Signing
-For App Store or direct distribution:
-1. Set `CODE_SIGN_STYLE` to `Manual`
-2. Set `CODE_SIGN_IDENTITY` to your Developer ID Application certificate
-3. Set `DEVELOPMENT_TEAM` to your Team ID
-4. Enable notarization for distribution outside the App Store
+For direct distribution outside the App Store:
+1. Install a `Developer ID Application` certificate in the login keychain.
+2. Export `DEVELOPER_ID_APPLICATION` before running release scripts.
+3. Optionally export `DEVELOPMENT_TEAM` if Xcode cannot infer the team.
+4. Store Apple notary credentials in a keychain profile.
+5. Build, sign, notarize, staple, and validate the DMG before release.
+
+```bash
+export DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAMID)"
+export DEVELOPMENT_TEAM="TEAMID"
+```
 
 ### Hardened Runtime
 
@@ -47,38 +53,89 @@ These settings enhance security and are required for notarization.
 ### Build Scripts
 
 #### build-release.sh
-Builds the application in Release configuration:
+Builds the application in Release configuration. Without `DEVELOPER_ID_APPLICATION`, it uses ad-hoc signing for local testing. With `DEVELOPER_ID_APPLICATION`, it uses Developer ID signing with timestamp and Hardened Runtime flags.
 ```bash
-chmod +x build-release.sh
-./build-release.sh
+./DiskHog/scripts/build-release.sh
 ```
 
 #### create-dmg.sh
-Creates a DMG installer package:
+Creates a DMG installer package. It signs the DMG when `DEVELOPER_ID_APPLICATION` is set. Use `SKIP_DMG_SIGN=1` only for local debugging.
 ```bash
-chmod +x create-dmg.sh
-./create-dmg.sh
+./DiskHog/scripts/create-dmg.sh
 ```
+
+#### notarize-and-staple.sh
+Submits a signed DMG to Apple notarization, staples the ticket, validates it, and runs Gatekeeper validation:
+```bash
+./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
+```
+
+#### build-and-package.sh
+Runs verification, Release build, DMG packaging, and optional notarization:
+```bash
+./DiskHog/scripts/build-and-package.sh --yes
+./DiskHog/scripts/build-and-package.sh --notarize --yes
+```
+
+### Release Process
+
+One-time notary credential setup:
+
+```bash
+xcrun notarytool store-credentials "DiskHogNotary" \
+  --apple-id "apple-id@example.com" \
+  --team-id "TEAMID" \
+  --password "app-specific-password"
+```
+
+Verify the stored profile:
+
+```bash
+xcrun notarytool history --keychain-profile DiskHogNotary
+```
+
+Build a local-only Release DMG:
+
+```bash
+./DiskHog/scripts/build-and-package.sh --yes
+```
+
+Build a distribution DMG:
+
+```bash
+export DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAMID)"
+export DEVELOPMENT_TEAM="TEAMID"
+export NOTARY_PROFILE="DiskHogNotary"
+./DiskHog/scripts/build-and-package.sh --notarize --yes
+```
+
+Final Gatekeeper check:
+
+```bash
+spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.0.dmg
+```
+
+Expected distribution result: `accepted` with `source=Notarized Developer ID`.
 
 ### Build Process
 
 1. **Clean Build**
    ```bash
-   xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release
+   xcodebuild clean -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -configuration Release
    ```
 
 2. **Build Application**
    ```bash
    xcodebuild build \
-       -project DiskHog.xcodeproj \
+       -project DiskHog/DiskHog.xcodeproj \
        -scheme DiskHog \
        -configuration Release \
-       -derivedDataPath ./build
+       -derivedDataPath ./DiskHog/build
    ```
 
 3. **Create DMG**
    ```bash
-   ./create-dmg.sh
+   ./DiskHog/scripts/create-dmg.sh
    ```
 
 ### Testing on Clean System
@@ -106,7 +163,7 @@ Before distributing DiskHog:
 - [ ] Application launches successfully
 - [ ] All features work as expected
 - [ ] Permissions are properly requested
-- [ ] DMG is created successfully
+- [ ] DMG is created successfully at `./DiskHog/DiskHog-1.0.dmg`
 - [ ] DMG installs correctly on clean system
 - [ ] Application is code signed (for distribution)
 - [ ] Application is notarized (for distribution outside App Store)

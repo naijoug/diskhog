@@ -34,8 +34,12 @@ UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
 ./DiskHog/scripts/verify-build-config.sh
 ./DiskHog/scripts/build-release.sh
 ./DiskHog/scripts/create-dmg.sh
+./DiskHog/scripts/build-and-package.sh --notarize --yes
+./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
 ./DiskHog/scripts/test-permission-detection.sh
 ```
+
+Distribution builds require `DEVELOPER_ID_APPLICATION` and a `notarytool` keychain profile. See [Build Configuration](./BUILD_CONFIGURATION.md#release-process) and [Release Distribution Pipeline](./plans/2026-04-29-release-distribution-pipeline.md).
 
 ## Core Paths
 
@@ -52,6 +56,8 @@ UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
 - [Onboarding Guide](./guides/onboarding.md)
 - [Project Structure](./PROJECT_STRUCTURE.md)
 - [Testing Guide](./TESTING_GUIDE.md)
+- [Build Configuration](./BUILD_CONFIGURATION.md)
+- [Release Distribution Pipeline](./plans/2026-04-29-release-distribution-pipeline.md)
 - [Permission Detection](./PERMISSION_DETECTION.md)
 - [Sandbox and Permissions](./SANDBOX_AND_PERMISSIONS.md)
 

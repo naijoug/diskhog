@@ -94,6 +94,17 @@ else
     echo "❌ create-dmg.sh not found"
 fi
 
+if [ -f "scripts/notarize-and-staple.sh" ]; then
+    echo "✅ notarize-and-staple.sh found"
+    if [ -x "scripts/notarize-and-staple.sh" ]; then
+        echo "  ✅ Script is executable"
+    else
+        echo "  ⚠️  Script is not executable (run: chmod +x DiskHog/scripts/notarize-and-staple.sh)"
+    fi
+else
+    echo "⚠️  notarize-and-staple.sh not found; distribution notarization is unavailable"
+fi
+
 echo ""
 echo "📋 Project Structure:"
 echo ""
@@ -131,7 +142,7 @@ echo "The build configuration has been verified."
 echo "Review any warnings (⚠️) above and address them if needed."
 echo ""
 echo "To build the Release version:"
-echo "  1. Make scripts executable: chmod +x scripts/build-release.sh scripts/create-dmg.sh"
-echo "  2. Run: scripts/build-release.sh"
-echo "  3. Create DMG: scripts/create-dmg.sh"
+echo "  1. Run: ./DiskHog/scripts/build-release.sh"
+echo "  2. Create DMG: ./DiskHog/scripts/create-dmg.sh"
+echo "  3. Distribution package: ./DiskHog/scripts/build-and-package.sh --notarize --yes"
 echo ""

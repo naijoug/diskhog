@@ -1,9 +1,15 @@
 #!/bin/bash
 
 # DiskHog DMG Creation Script
-# This script creates a DMG installer for DiskHog
+# This script creates a DMG installer for DiskHog.
+#
+# Distribution signing:
+#   DEVELOPER_ID_APPLICATION="Developer ID Application: Name (TEAMID)" ./scripts/create-dmg.sh
+#
+# Local unsigned DMG:
+#   SKIP_DMG_SIGN=1 ./scripts/create-dmg.sh
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -14,8 +20,35 @@ APP_PATH="./build/Build/Products/Release/${APP_NAME}.app"
 DMG_NAME="${APP_NAME}-1.0.dmg"
 VOLUME_NAME="${APP_NAME}"
 DMG_TEMP="${APP_NAME}-temp.dmg"
+SIGNING_IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
+SKIP_DMG_SIGN="${SKIP_DMG_SIGN:-0}"
+REQUIRE_DMG_SIGN="${REQUIRE_DMG_SIGN:-0}"
+TEMP_DIR=""
+DMG_SCRIPT=""
+
+cleanup() {
+    if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
+        rm -rf "$TEMP_DIR"
+    fi
+
+    if [ -n "$DMG_SCRIPT" ] && [ -f "$DMG_SCRIPT" ]; then
+        rm -f "$DMG_SCRIPT"
+    fi
+}
+trap cleanup EXIT
 
 echo "📦 Creating DMG installer for ${APP_NAME}..."
+
+if [ -z "$SIGNING_IDENTITY" ] && [ "$SKIP_DMG_SIGN" != "1" ]; then
+    if [ "$REQUIRE_DMG_SIGN" = "1" ]; then
+        echo "❌ Error: DEVELOPER_ID_APPLICATION is required for this packaging run."
+        echo "Set DEVELOPER_ID_APPLICATION or rerun with SKIP_DMG_SIGN=1 for local debugging."
+        exit 1
+    fi
+
+    echo "⚠️  DEVELOPER_ID_APPLICATION is not set; the DMG will not be signed."
+    echo "   Set SKIP_DMG_SIGN=1 to acknowledge this for local-only packaging."
+fi
 
 # Check if app exists
 if [ ! -d "$APP_PATH" ]; then
@@ -42,6 +75,7 @@ SIZE=$((SIZE + 50))  # Add 50MB buffer
 
 # Create temporary DMG
 echo "💿 Creating temporary DMG..."
+rm -f "$DMG_TEMP" "$DMG_NAME"
 hdiutil create -srcfolder "$TEMP_DIR" \
     -volname "$VOLUME_NAME" \
     -fs HFS+ \
@@ -56,7 +90,8 @@ MOUNT_DIR=$(hdiutil attach -readwrite -noverify -noautoopen "$DMG_TEMP" | grep V
 
 # Set DMG window properties (optional, requires AppleScript)
 echo "🎨 Configuring DMG appearance..."
-cat > /tmp/dmg_setup.applescript << 'EOF'
+DMG_SCRIPT=$(mktemp /tmp/diskhog_dmg_setup.XXXXXX.applescript)
+cat > "$DMG_SCRIPT" << 'EOF'
 tell application "Finder"
     tell disk "DiskHog"
         open
@@ -78,7 +113,7 @@ end tell
 EOF
 
 # Run AppleScript (may fail if Finder automation not allowed, that's ok)
-osascript /tmp/dmg_setup.applescript 2>/dev/null || echo "⚠️  Could not set DMG appearance (Finder automation may not be allowed)"
+osascript "$DMG_SCRIPT" 2>/dev/null || echo "⚠️  Could not set DMG appearance (Finder automation may not be allowed)"
 
 # Unmount
 echo "💾 Finalizing DMG..."
@@ -94,8 +129,14 @@ hdiutil convert "$DMG_TEMP" \
 # Clean up
 echo "🧹 Cleaning up..."
 rm -f "$DMG_TEMP"
-rm -rf "$TEMP_DIR"
-rm -f /tmp/dmg_setup.applescript
+
+if [ -n "$SIGNING_IDENTITY" ] && [ "$SKIP_DMG_SIGN" != "1" ]; then
+    echo "🔐 Signing DMG with Developer ID..."
+    codesign --sign "$SIGNING_IDENTITY" --timestamp "$DMG_NAME"
+    codesign -dv "$DMG_NAME" 2>&1 | sed -n '1,12p'
+else
+    echo "⚠️  DMG signing skipped. This artifact is for local testing only."
+fi
 
 echo "✅ DMG created successfully: $DMG_NAME"
 echo "📊 DMG size: $(du -h "$DMG_NAME" | awk '{print $1}')"

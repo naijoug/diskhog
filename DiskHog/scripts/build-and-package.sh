@@ -1,13 +1,53 @@
 #!/bin/bash
 
 # DiskHog Complete Build and Package Script
-# This script performs the complete build and packaging process
+# This script performs the complete build and packaging process.
+#
+# Usage:
+#   ./scripts/build-and-package.sh
+#   DEVELOPER_ID_APPLICATION="Developer ID Application: Name (TEAMID)" ./scripts/build-and-package.sh --notarize
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
+
+APP_NAME="DiskHog"
+DMG_PATH="./${APP_NAME}-1.0.dmg"
+RUN_NOTARIZATION=0
+NON_INTERACTIVE=0
+
+for arg in "$@"; do
+    case "$arg" in
+        --notarize)
+            RUN_NOTARIZATION=1
+            ;;
+        --yes|-y)
+            NON_INTERACTIVE=1
+            ;;
+        --help|-h)
+            echo "Usage: ./scripts/build-and-package.sh [--notarize] [--yes]"
+            echo ""
+            echo "Environment:"
+            echo "  DEVELOPER_ID_APPLICATION  Developer ID Application signing identity"
+            echo "  DEVELOPMENT_TEAM          Optional Apple Developer team ID"
+            echo "  NOTARY_PROFILE            notarytool keychain profile (default: DiskHogNotary)"
+            echo "  SKIP_DMG_SIGN=1           allow local unsigned DMG packaging"
+            exit 0
+            ;;
+        *)
+            echo "❌ Unknown argument: $arg"
+            echo "Run ./scripts/build-and-package.sh --help for usage."
+            exit 1
+            ;;
+    esac
+done
+
+if [ "$RUN_NOTARIZATION" = "1" ] && [ -z "${DEVELOPER_ID_APPLICATION:-}" ]; then
+    echo "❌ --notarize requires DEVELOPER_ID_APPLICATION to be set."
+    exit 1
+fi
 
 echo "🚀 DiskHog Complete Build and Package Process"
 echo "=============================================="
@@ -18,12 +58,14 @@ echo "Step 1: Verifying build configuration..."
 "$SCRIPT_DIR/verify-build-config.sh"
 echo ""
 
-# Ask user to continue
-read -p "Continue with build? (y/n) " -n 1 -r
-echo ""
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    echo "Build cancelled."
-    exit 0
+# Ask user to continue unless explicitly running non-interactively.
+if [ "$NON_INTERACTIVE" != "1" ]; then
+    read -r -p "Continue with build? (y/n) " REPLY
+    echo ""
+    if [[ ! $REPLY =~ ^[Yy]$ ]]; then
+        echo "Build cancelled."
+        exit 0
+    fi
 fi
 
 # Step 2: Build release
@@ -35,24 +77,37 @@ echo ""
 # Step 3: Create DMG
 echo ""
 echo "Step 3: Creating DMG installer..."
-"$SCRIPT_DIR/create-dmg.sh"
+if [ "$RUN_NOTARIZATION" = "1" ]; then
+    REQUIRE_DMG_SIGN=1 "$SCRIPT_DIR/create-dmg.sh"
+else
+    "$SCRIPT_DIR/create-dmg.sh"
+fi
 echo ""
 
-# Step 4: Summary
+# Step 4: Notarize and staple, when requested
+if [ "$RUN_NOTARIZATION" = "1" ]; then
+    echo ""
+    echo "Step 4: Notarizing and stapling DMG..."
+    "$SCRIPT_DIR/notarize-and-staple.sh" "$DMG_PATH"
+    echo ""
+fi
+
+# Step 5: Summary
 echo "=============================================="
 echo "✅ Build and Package Complete!"
 echo ""
 echo "📦 Deliverables:"
 echo "  - Application: ./build/Build/Products/Release/DiskHog.app"
-echo "  - DMG Installer: ./DiskHog-1.0.dmg"
+echo "  - DMG Installer: $DMG_PATH"
 echo ""
 echo "📋 Next Steps:"
-echo "  1. Test the DMG on a clean macOS system"
-echo "  2. Follow the testing guide in TESTING_GUIDE.md"
-echo "  3. If all tests pass, the build is ready for distribution"
-echo ""
-echo "📄 For distribution outside development:"
-echo "  - Configure code signing with your Developer ID"
-echo "  - Notarize the application with Apple"
-echo "  - See BUILD_CONFIGURATION.md for details"
+if [ "$RUN_NOTARIZATION" = "1" ]; then
+    echo "  1. Run Gatekeeper validation:"
+    echo "     spctl -a -vv -t open --context context:primary-signature \"$DMG_PATH\""
+    echo "  2. Test the stapled DMG on a clean macOS account with Full Disk Access."
+else
+    echo "  1. Test the DMG locally."
+    echo "  2. For distribution, rerun with --notarize and a Developer ID identity."
+    echo "  3. See docs/BUILD_CONFIGURATION.md for signing and notarization setup."
+fi
 echo ""

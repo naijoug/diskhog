@@ -1,29 +1,73 @@
 #!/bin/bash
 
 # DiskHog Release Build Script
-# This script builds the DiskHog application in Release configuration
+# This script builds the DiskHog application in Release configuration.
+#
+# Distribution signing:
+#   DEVELOPER_ID_APPLICATION="Developer ID Application: Name (TEAMID)" ./scripts/build-release.sh
+# Optional:
+#   DEVELOPMENT_TEAM="TEAMID"
+#
+# Without DEVELOPER_ID_APPLICATION, the script keeps using ad-hoc signing for local builds.
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
+APP_NAME="DiskHog"
+APP_PATH="./build/Build/Products/Release/${APP_NAME}.app"
+SIGNING_IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
+
 echo "🚀 Building DiskHog Release..."
+
+if [ -n "$SIGNING_IDENTITY" ]; then
+    echo "🔐 Using Developer ID signing identity: $SIGNING_IDENTITY"
+    if [ -n "${DEVELOPMENT_TEAM:-}" ]; then
+        echo "👥 Using development team: $DEVELOPMENT_TEAM"
+    fi
+else
+    SIGNING_IDENTITY="-"
+    echo "⚠️  DEVELOPER_ID_APPLICATION is not set; using ad-hoc signing for local testing."
+    echo "   This build is not suitable for distribution on other Macs."
+fi
 
 # Clean build folder
 echo "🧹 Cleaning build folder..."
 xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release
 
-# Build the application
+BUILD_ARGS=(
+    -project DiskHog.xcodeproj
+    -scheme DiskHog
+    -configuration Release
+    -derivedDataPath ./build
+)
+
+if [ "$SIGNING_IDENTITY" = "-" ]; then
+    BUILD_ARGS+=(
+        CODE_SIGN_IDENTITY="-"
+        CODE_SIGN_STYLE=Automatic
+    )
+else
+    BUILD_ARGS+=(
+        CODE_SIGN_IDENTITY="$SIGNING_IDENTITY"
+        CODE_SIGN_STYLE=Manual
+        OTHER_CODE_SIGN_FLAGS="--timestamp --options=runtime"
+    )
+
+    if [ -n "${DEVELOPMENT_TEAM:-}" ]; then
+        BUILD_ARGS+=(DEVELOPMENT_TEAM="$DEVELOPMENT_TEAM")
+    fi
+fi
+
+# Build the application.
 echo "🔨 Building application..."
-xcodebuild build \
-    -project DiskHog.xcodeproj \
-    -scheme DiskHog \
-    -configuration Release \
-    -derivedDataPath ./build \
-    CODE_SIGN_IDENTITY="-" \
-    CODE_SIGN_STYLE=Automatic
+xcodebuild build "${BUILD_ARGS[@]}"
+
+echo "🔎 Verifying application signature..."
+codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+codesign -dv --verbose=4 "$APP_PATH" 2>&1 | sed -n '1,12p'
 
 echo "✅ Build completed successfully!"
-echo "📦 Application location: ./build/Build/Products/Release/DiskHog.app"
+echo "📦 Application location: $APP_PATH"

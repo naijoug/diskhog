@@ -80,6 +80,7 @@ xcodebuild test \
 ./DiskHog/scripts/verify-build-config.sh
 ./DiskHog/scripts/build-release.sh
 ./DiskHog/scripts/create-dmg.sh
+./DiskHog/scripts/build-and-package.sh --notarize
 ./DiskHog/scripts/test-permission-detection.sh
 ```
 
