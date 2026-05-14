@@ -191,10 +191,10 @@ final class DiskUsageViewModelTests: XCTestCase {
         XCTAssertEqual(sut.currentPath.first?.name, "TestDir")
     }
     
-    func testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan() {
+    func testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan() throws {
         // Given
         sut.loadSampleDataForUITests()
-        let documents = try! XCTUnwrap(sut.rootItems.first)
+        let documents = try XCTUnwrap(sut.rootItems.first)
         
         // When
         sut.navigateToItem(documents)
