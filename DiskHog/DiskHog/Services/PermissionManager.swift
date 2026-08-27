@@ -107,11 +107,9 @@ class PermissionManager: PermissionManaging {
                 
                 Logger.shared.debug("✅ \(name) 可访问，包含 \(contents.count) 个项目")
                 
-                // 如果能成功读取内容，说明有权限
-                if !contents.isEmpty {
-                    Logger.shared.info("✅ 检测到完全磁盘访问权限 (可访问 \(name))")
-                    return true
-                }
+                // 只要能成功读取受保护目录，就说明当前探测路径可访问。
+                Logger.shared.info("✅ 检测到完全磁盘访问权限 (可访问 \(name))")
+                return true
             } catch let error as NSError {
                 // 检查错误类型
                 Logger.shared.debug("❌ 无法访问 \(name): \(error.localizedDescription) (code: \(error.code))")

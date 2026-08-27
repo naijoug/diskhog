@@ -115,4 +115,32 @@ final class ContentViewModelTests: XCTestCase {
         sut.selectTab(.diskUsage)
         XCTAssertEqual(sut.selectedTab, .diskUsage)
     }
+
+    func testAppBootstrap_WhenDependencyCreationFails_StoresStartupError() {
+        struct BootstrapTestError: LocalizedError {
+            var errorDescription: String? { "测试启动失败" }
+        }
+
+        let bootstrap = AppBootstrap(
+            dependenciesProvider: { throw BootstrapTestError() },
+            shouldStartScheduler: false,
+            isUITesting: false
+        )
+
+        XCTAssertNil(bootstrap.dependencies)
+        XCTAssertEqual(bootstrap.startupErrorMessage, "测试启动失败")
+    }
+
+    func testAppBootstrap_WhenDependencyCreationSucceeds_StoresDependencies() {
+        let dependencies = AppDependencies.makePreview()
+
+        let bootstrap = AppBootstrap(
+            dependenciesProvider: { dependencies },
+            shouldStartScheduler: false,
+            isUITesting: false
+        )
+
+        XCTAssertNotNil(bootstrap.dependencies)
+        XCTAssertNil(bootstrap.startupErrorMessage)
+    }
 }

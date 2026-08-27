@@ -1,0 +1,71 @@
+{
+  "root": {
+    "nodeId": "gen-project-shell",
+    "kind": "project-shell",
+    "pageIds": ["page-usage", "page-trend", "page-distribution"],
+    "output": "partials/project-shell.html",
+    "sharedRegions": ["window chrome", "header brand bar", "tab bar", "footer status bar"],
+    "privateRegions": [],
+    "mutableSlots": ["activeTab", "pageTitle", "headerActions", "bodyContent", "footerContent"],
+    "status": "planned",
+    "children": [
+      {
+        "nodeId": "gen-page-welcome",
+        "kind": "page-leaf",
+        "pageIds": ["page-welcome"],
+        "output": "pages/welcome.html",
+        "note": "独立引导页，不复用主 tab shell，仅复用品牌色/窗口圆角/卡片语言；可与 project-shell 并行生成",
+        "sharedRegions": [],
+        "privateRegions": ["welcome hero", "permission notice", "4-step guide", "action buttons"],
+        "mutableSlots": [],
+        "status": "planned",
+        "children": []
+      },
+      {
+        "nodeId": "gen-page-usage",
+        "kind": "page-leaf",
+        "pageIds": ["page-usage"],
+        "output": "pages/usage.html",
+        "sharedRegions": [],
+        "privateRegions": ["path breadcrumb bar", "disk item list with usage bars", "summary capacity ring"],
+        "mutableSlots": ["activeTab", "pageTitle", "bodyContent"],
+        "status": "planned",
+        "children": []
+      },
+      {
+        "nodeId": "gen-stats-common",
+        "kind": "shared-branch",
+        "pageIds": ["page-trend", "page-distribution"],
+        "output": "partials/stats-common.html",
+        "sharedRegions": ["stats header with chart-type segmented control", "chart card frame", "legend/footnote bar"],
+        "privateRegions": [],
+        "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+        "status": "planned",
+        "children": [
+          {
+            "nodeId": "gen-page-trend",
+            "kind": "page-leaf",
+            "pageIds": ["page-trend"],
+            "output": "pages/trend.html",
+            "sharedRegions": [],
+            "privateRegions": ["line+area trend chart", "trend KPI side cards"],
+            "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+            "status": "planned",
+            "children": []
+          },
+          {
+            "nodeId": "gen-page-distribution",
+            "kind": "page-leaf",
+            "pageIds": ["page-distribution"],
+            "output": "pages/distribution.html",
+            "sharedRegions": [],
+            "privateRegions": ["donut distribution chart", "category breakdown list"],
+            "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+            "status": "planned",
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "project": {
+    "name": "DiskHog 全新 UI",
+    "path": "/Users/guojian/Workspace/naijoug/diskhog/diskhog-redesign.design",
+    "operation": "create",
+    "deviceType": "desktop",
+    "language": "zh-CN",
+    "dashboardMode": false,
+    "replicationMode": null,
+    "styleDefinitionBrief": "macOS 菜单栏磁盘分析工具，深色专业风，单一青色品牌主色 + slate 中性面，数据条形/图表为视觉重点，工具感强、信息密度中高。",
+    "designRead": "macOS menubar disk analyzer / power Mac users / industrial utilitarian / medium-high density / avoid neon glow & rainbow categories",
+    "designDials": { "layoutVariance": 2, "motionIntensity": 2, "visualDensity": 4 },
+    "styleContinuityAnchors": {
+      "colorSystem": {
+        "primaryColorRole": "teal/cyan 主色用于品牌图标、激活 tab、主按钮、占用条与折线/环形图主色",
+        "brandHuePolicy": "仅一种品牌主色；分类/层级用中性灰阶或主色不同明度 tint 区分，不引入第二品牌色",
+        "stateColors": "仅 --dh-state-success/warning/error/info 用于权限、错误、容量预警等语义状态"
+      },
+      "shapeSystem": "圆角克制：sm 4px / md 8px / lg 14px；卡片与窗口用 8-14px，按钮 8px",
+      "typographySystem": "标题/正文 Inter + Noto Sans SC sans；数字与路径用 tabular-nums，容量/百分比可用 mono 体现工具感",
+      "spacingSystem": "8px 基准网格，列表行紧凑 (高 ~48px)，区块间距 16-24px",
+      "componentLanguage": "深色卡片 + 极细 1px 半透明描边分隔，行内占用横向条形进度，分段控件式 tab",
+      "surfaceAndDepth": "静态面板用描边+表面分层，无重阴影；仅悬浮层(弹窗/菜单)可用更深阴影",
+      "imageryAndIconography": "无摄影图；统一线性图标 (SF-style) + SVG 绘制图表，品牌图标用青色实心硬盘符号",
+      "interactionTone": "克制：行 hover 高亮、tab 切换、按钮 hover 微亮，无花哨动效"
+    },
+    "sharedProjectShellContract": {
+      "navigationShell": "macOS 菜单栏弹窗式窗口：顶部窗口标题条(品牌图标+DiskHog+标语+刷新)，下方分段式 tab 栏(磁盘占用 / 统计)，底部状态条",
+      "primaryColorSystem": "单一 teal/cyan 主色 var(--dh-primary)",
+      "typographySystem": "Inter + Noto Sans SC；dh-h1/h2/h3/body/caption/mono helper",
+      "radiusScale": "sm 4 / md 8 / lg 14 / full",
+      "surfaceDepthModel": "var(--dh-surface) 卡片 + var(--dh-border) 极细描边，静态无重阴影",
+      "ctaStyle": "主按钮：青色实心 8px 圆角；次按钮：描边幽灵按钮",
+      "alignmentRules": "8px 网格；列表行图标左、名称中、容量右对齐；工具条左右两端对齐"
+    },
+    "generationTree": {
+      "root": {
+        "nodeId": "gen-project-shell",
+        "kind": "project-shell",
+        "pageIds": ["page-usage", "page-trend", "page-distribution"],
+        "output": "partials/project-shell.html",
+        "sharedRegions": ["window chrome", "header brand bar", "tab bar", "footer status bar"],
+        "privateRegions": [],
+        "mutableSlots": ["activeTab", "pageTitle", "headerActions", "bodyContent", "footerContent"],
+        "status": "planned",
+        "children": [
+          {
+            "nodeId": "gen-page-usage",
+            "kind": "page-leaf",
+            "pageIds": ["page-usage"],
+            "output": "pages/usage.html",
+            "sharedRegions": [],
+            "privateRegions": ["path breadcrumb bar", "disk item list with usage bars", "summary capacity ring"],
+            "mutableSlots": ["activeTab", "pageTitle", "bodyContent"],
+            "status": "planned",
+            "children": []
+          },
+          {
+            "nodeId": "gen-stats-common",
+            "kind": "shared-branch",
+            "pageIds": ["page-trend", "page-distribution"],
+            "output": "partials/stats-common.html",
+            "sharedRegions": ["stats header with chart-type segmented control", "chart card frame", "legend/footnote bar"],
+            "privateRegions": [],
+            "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+            "status": "planned",
+            "children": [
+              {
+                "nodeId": "gen-page-trend",
+                "kind": "page-leaf",
+                "pageIds": ["page-trend"],
+                "output": "pages/trend.html",
+                "sharedRegions": [],
+                "privateRegions": ["line+area trend chart", "trend KPI side cards"],
+                "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+                "status": "planned",
+                "children": []
+              },
+              {
+                "nodeId": "gen-page-distribution",
+                "kind": "page-leaf",
+                "pageIds": ["page-distribution"],
+                "output": "pages/distribution.html",
+                "sharedRegions": [],
+                "privateRegions": ["donut distribution chart", "category breakdown list"],
+                "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+                "status": "planned",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "designSource": {
+    "operatingMode": "free-explore",
+    "libraryIdentity": {
+      "name": null, "id": null, "version": null, "scope": null, "path": null, "versionSource": null
+    },
+    "cssFilePath": "/Users/guojian/Workspace/naijoug/diskhog/diskhog-redesign.design/colors_and_type.css",
+    "brandPrefix": "dh",
+    "themeMode": "dark",
+    "designDecisionSummary": "深色专业工具风；单一青色主色；slate 中性面；占用横向条形 + SVG 折线/环形图为视觉核心；圆角克制 8-14px；保留全部中文文案与菜单栏弹窗形态。",
+    "styleConstraints": { "radiusMax": 16, "staticShadowAlphaMax": 0.05 },
+    "actualTokenNameReference": [
+      { "semanticPurpose": "页面背景", "tokenName": "dh-bg" },
+      { "semanticPurpose": "卡片/面板表面", "tokenName": "dh-surface" },
+      { "semanticPurpose": "次级表面", "tokenName": "dh-surface-2" },
+      { "semanticPurpose": "描边", "tokenName": "dh-border" },
+      { "semanticPurpose": "强描边", "tokenName": "dh-border-strong" },
+      { "semanticPurpose": "正文文字", "tokenName": "dh-text" },
+      { "semanticPurpose": "次要文字", "tokenName": "dh-text-muted" },
+      { "semanticPurpose": "弱化文字", "tokenName": "dh-text-faint" },
+      { "semanticPurpose": "品牌主色", "tokenName": "dh-primary" },
+      { "semanticPurpose": "主色浅底", "tokenName": "dh-primary-soft" },
+      { "semanticPurpose": "成功/正常状态", "tokenName": "dh-state-success" },
+      { "semanticPurpose": "警告/容量预警", "tokenName": "dh-state-warning" },
+      { "semanticPurpose": "错误状态", "tokenName": "dh-state-error" },
+      { "semanticPurpose": "信息状态", "tokenName": "dh-state-info" }
+    ]
+  },
+  "pages": [
+    {
+      "nodeId": "page-welcome",
+      "slug": "welcome",
+      "title": "引导授权",
+      "htmlSrc": "pages/welcome.html",
+      "pageIndex": 1,
+      "pageType": "showcase",
+      "businessScenario": "首次启动的权限引导页，引导用户授予完全磁盘访问权限",
+      "visualNorthStar": "深色聚焦的欢迎面板：青色硬盘品牌图标点亮，权限四步骤清晰可信，主按钮引导去系统设置，传递专业、安全、可靠感。",
+      "compositionPattern": "Centered focal panel with vertical step sequence",
+      "continuityAnchors": ["window chrome", "青色品牌图标", "主按钮CTA样式", "深色卡片+极细描边"],
+      "generationNodeId": "gen-page-welcome",
+      "generationPath": ["gen-page-welcome"],
+      "inheritedFragments": [],
+      "privateRegions": ["welcome hero", "permission notice", "4-step guide", "action buttons"],
+      "componentPlan": [],
+      "imagePlan": [],
+      "chartsRequired": false,
+      "qualityRisks": ["保留中文步骤文案不溢出", "权限状态语义色"]
+    },
+    {
+      "nodeId": "page-usage",
+      "slug": "usage",
+      "title": "磁盘占用",
+      "htmlSrc": "pages/usage.html",
+      "pageIndex": 2,
+      "pageType": "information-dense",
+      "businessScenario": "浏览主目录下文件/文件夹占用，按大小降序，行内横向条形显示占比，可下钻",
+      "visualNorthStar": "深色磁盘浏览器：顶部容量总览环+已用/可用，路径面包屑，下方紧凑列表每行带青色占用条形与容量/百分比，一眼看出谁在吃硬盘。",
+      "compositionPattern": "Dense data list with inline bar visualization + summary header",
+      "continuityAnchors": ["window chrome", "tab bar 激活态", "青色占用条", "tabular 数字右对齐"],
+      "generationNodeId": "gen-page-usage",
+      "generationPath": ["gen-project-shell", "gen-page-usage"],
+      "inheritedFragments": ["partials/project-shell.html"],
+      "privateRegions": ["容量总览头部", "路径面包屑", "占用列表(含条形)"],
+      "mutableSlots": ["activeTab", "pageTitle", "bodyContent"],
+      "componentPlan": [],
+      "imagePlan": [],
+      "chartsRequired": false,
+      "qualityRisks": ["列表行对齐", "长文件名/路径截断", "占用条与百分比一致"]
+    },
+    {
+      "nodeId": "page-trend",
+      "slug": "trend",
+      "title": "统计 · 占用趋势",
+      "htmlSrc": "pages/trend.html",
+      "pageIndex": 3,
+      "pageType": "information-dense",
+      "businessScenario": "基于每日快照展示已用空间随时间变化的折线/面积趋势图",
+      "visualNorthStar": "深色趋势分析面板：分段控件选中“折线图”，青色平滑折线+渐变面积填充，配 KPI 侧卡（当前已用/90天变化/快照数），专业冷静。",
+      "compositionPattern": "Chart-led panel with companion KPI cards",
+      "continuityAnchors": ["window chrome", "stats 分段控件", "青色图表主色", "图例脚注栏"],
+      "generationNodeId": "gen-page-trend",
+      "generationPath": ["gen-project-shell", "gen-stats-common", "gen-page-trend"],
+      "inheritedFragments": ["partials/project-shell.html", "partials/stats-common.html"],
+      "privateRegions": ["折线+面积趋势图", "趋势KPI侧卡"],
+      "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+      "componentPlan": [],
+      "imagePlan": [],
+      "chartsRequired": false,
+      "qualityRisks": ["SVG 图表坐标轴中文格式", "面积渐变不过曝"]
+    },
+    {
+      "nodeId": "page-distribution",
+      "slug": "distribution",
+      "title": "统计 · 占用分布",
+      "htmlSrc": "pages/distribution.html",
+      "pageIndex": 4,
+      "pageType": "information-dense",
+      "businessScenario": "最新快照的文件分类(应用程序/文档/下载/媒体/开发/系统/其他)环形分布图+分类明细",
+      "visualNorthStar": "深色分布面板：分段控件选中“饼图”，居中环形图用主色不同明度区分七大分类，右侧分类明细列表带圆点/容量/百分比。",
+      "compositionPattern": "Donut chart + companion category breakdown list",
+      "continuityAnchors": ["window chrome", "stats 分段控件", "主色明度梯度分类", "图例脚注栏"],
+      "generationNodeId": "gen-page-distribution",
+      "generationPath": ["gen-project-shell", "gen-stats-common", "gen-page-distribution"],
+      "inheritedFragments": ["partials/project-shell.html", "partials/stats-common.html"],
+      "privateRegions": ["环形分布图", "分类明细列表"],
+      "mutableSlots": ["activeChartType", "chartArea", "chartSideInfo"],
+      "componentPlan": [],
+      "imagePlan": [],
+      "chartsRequired": false,
+      "qualityRisks": ["分类仅用中性/主色明度区分，不引入彩虹色", "环形扇区与明细一致"]
+    }
+  ],
+  "assets": [],
+  "wiringPlan": [
+    { "sourceNodeId": "page-welcome", "domId": "cta-enter-usage", "targetPageId": "page-usage" },
+    { "sourceNodeId": "page-usage", "domId": "tab-stats", "targetPageId": "page-trend" },
+    { "sourceNodeId": "page-trend", "domId": "chart-type-pie", "targetPageId": "page-distribution" }
+  ],
+  "hiddenInteractionPlan": [
+    { "sourceNodeId": "page-trend", "domId": "tab-usage", "targetPageId": "page-usage", "hideEdge": true, "reason": "tab 返回磁盘占用" },
+    { "sourceNodeId": "page-distribution", "domId": "tab-usage", "targetPageId": "page-usage", "hideEdge": true, "reason": "tab 返回磁盘占用" },
+    { "sourceNodeId": "page-distribution", "domId": "chart-type-line", "targetPageId": "page-trend", "hideEdge": true, "reason": "切回折线图状态页" }
+  ]
+}

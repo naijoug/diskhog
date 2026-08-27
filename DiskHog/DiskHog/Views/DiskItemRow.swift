@@ -30,7 +30,34 @@ struct DiskItemRow: View {
     
     // MARK: - Body
     
-    var body: some View {
+	    var body: some View {
+	        if item.isDirectory {
+	            rowContent
+	                .frame(maxWidth: .infinity, alignment: .leading)
+	                .contentShape(Rectangle())
+	                .onTapGesture {
+	                    onNavigate?(item)
+	                }
+	                .accessibilityElement(children: .combine)
+	                .accessibilityIdentifier("diskItem.\(item.name)")
+	                .accessibilityLabel("文件夹：\(item.name)")
+	                .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
+	                .accessibilityHint("进入此文件夹")
+	                .accessibilityAddTraits(.isButton)
+	                .accessibilityAction {
+	                    onNavigate?(item)
+	                }
+	        } else {
+            rowContent
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("diskItem.\(item.name)")
+                .accessibilityLabel("文件：\(item.name)")
+                .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
+        }
+    }
+
+    private var rowContent: some View {
         HStack(spacing: 12) {
             // 图标
             Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill")
@@ -64,18 +91,6 @@ struct DiskItemRow: View {
             }
         }
         .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if item.isDirectory {
-                onNavigate?(item)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("diskItem.\(item.name)")
-        .accessibilityLabel("\(item.isDirectory ? "文件夹" : "文件")：\(item.name)")
-        .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
-        .accessibilityHint(item.isDirectory ? "双击进入此文件夹" : "")
-        .accessibilityAddTraits(item.isDirectory ? [.isButton] : [])
     }
     
     // MARK: - Helper Methods

@@ -29,8 +29,8 @@ Bring DiskHog 1.0 from "builds locally" to "ship-able outside the developer's ma
 
 - `DiskHog/scripts/build-release.sh`: supports local ad-hoc signing by default and Developer ID signing through `DEVELOPER_ID_APPLICATION`.
 - `DiskHog/scripts/create-dmg.sh`: builds a UDZO DMG and signs it when `DEVELOPER_ID_APPLICATION` is set.
-- `DiskHog/scripts/notarize-and-staple.sh`: submits a signed DMG to Apple notary service, staples the ticket, validates stapling, and runs Gatekeeper validation.
-- `DiskHog/scripts/build-and-package.sh`: orchestrates verification, release build, DMG packaging, and optional notarization behind `--notarize`.
+- `DiskHog/scripts/notarize-and-staple.sh`: submits a signed DMG to Apple notary service, verifies `Accepted`, prints the notary log on failure, staples the ticket, validates stapling, and runs Gatekeeper validation.
+- `DiskHog/scripts/build-and-package.sh`: orchestrates verification, release build, DMG packaging, and optional notarization behind `--notarize`; the notarized path fails before building when the Developer ID identity or notary profile is unavailable.
 - `DiskHog/DiskHog/DiskHog.entitlements`: Hardened Runtime keys all `false` (good — no entitlements widening). No `com.apple.security.app-sandbox` — correct for direct distribution.
 - `DiskHog/docs/DISTRIBUTION_CHECKLIST.md`: now names the signing, notarization, stapling, Gatekeeper, and clean-account verification commands.
 - `DiskHog/docs/BUILD_CONFIGURATION.md`: documents Developer ID env vars, the `DiskHogNotary` profile, and the release command sequence.
@@ -73,8 +73,8 @@ Implemented script/doc work:
 | #   | Task | Files / Symbols | Depends on | Verification |
 |-----|------|-----------------|------------|--------------|
 | 3.1 | One-time create a notarytool keychain profile: `xcrun notarytool store-credentials "DiskHogNotary" --apple-id ... --team-id ... --password <app-specific>`. Document the exact command in `BUILD_CONFIGURATION.md`. | `DiskHog/docs/BUILD_CONFIGURATION.md` | — | `xcrun notarytool history --keychain-profile DiskHogNotary` succeeds without prompting. |
-| 3.2 | Add `DiskHog/scripts/notarize-and-staple.sh`: takes the DMG path, runs `xcrun notarytool submit ... --wait`, fails if the result is not `Accepted`, then `xcrun stapler staple` and `xcrun stapler validate`. | `DiskHog/scripts/notarize-and-staple.sh` (new) | 3.1, M2 | Running the script on the signed DMG returns 0 and `stapler validate` reports `worked!`. |
-| 3.3 | Wire `notarize-and-staple.sh` into `build-and-package.sh` behind an `--notarize` flag (default off so local builds stay fast). | `DiskHog/scripts/build-and-package.sh` | 3.2 | `./scripts/build-and-package.sh --notarize` produces a stapled DMG; without the flag the existing path is unchanged. |
+| 3.2 | Add `DiskHog/scripts/notarize-and-staple.sh`: takes the DMG path, runs `xcrun notarytool submit ... --wait`, fails if the result is not `Accepted`, prints the notary log on failure, then `xcrun stapler staple` and `xcrun stapler validate`. | `DiskHog/scripts/notarize-and-staple.sh` (new) | 3.1, M2 | Running the script on the signed DMG returns 0 and `stapler validate` reports `worked!`; a rejected submission prints the notary log before exiting. |
+| 3.3 | Wire `notarize-and-staple.sh` into `build-and-package.sh` behind an `--notarize` flag (default off so local builds stay fast). | `DiskHog/scripts/build-and-package.sh` | 3.2 | `./scripts/build-and-package.sh --notarize` produces a stapled DMG; without the flag the existing path is unchanged; missing notary credentials fail before building. |
 | 3.4 | Run `spctl -a -vv -t open --context context:primary-signature` on the final DMG. | — | 3.3 | Output contains `source=Notarized Developer ID` and `accepted`. |
 
 ### M4 — Clean-account FDA verification
@@ -86,7 +86,7 @@ Implemented script/doc work:
 | 4.1 | Create (or reuse) a clean macOS user account with no prior DiskHog state, no FDA grant for DiskHog, and no leftover Application Support data. | — | M3 | `ls ~/Library/Application\ Support/DiskHog` returns "No such file or directory" before launch. |
 | 4.2 | Open the stapled DMG offline (Wi-Fi off, to confirm stapling actually worked). | — | 4.1 | Launch shows no "Apple could not verify..." or "Unidentified developer" prompts. |
 | 4.3 | Walk through the onboarding flow, granting Full Disk Access in System Settings, and confirm the app picks up the change without restart. | `WelcomeView`, `PermissionManager`, `ContentViewModel.refreshPermissionStatus` | 4.2 | Welcome view replaces itself with the disk usage tab once FDA is granted. |
-| 4.4 | Trigger a manual scan and let the scheduler create at least one snapshot. | `DiskScanService`, `SnapshotScheduler` | 4.3 | Disk usage list populates with real top-level directories; `~/Library/Application Support/DiskHog/` contains a snapshot JSON file. |
+| 4.4 | Trigger a manual scan and let the scheduler create at least one snapshot. | `DiskScanService`, `SnapshotScheduler` | 4.3 | Disk usage list populates with real top-level files and directories; `~/Library/Application Support/DiskHog/` contains a snapshot JSON file. |
 | 4.5 | Record findings (date tested, macOS version, machine, any rough edges) in `DISTRIBUTION_CHECKLIST.md` under a new "Clean-Account Verification" section. | `DiskHog/docs/DISTRIBUTION_CHECKLIST.md` | 4.4 | The doc shows the verification entry with a real date and macOS version. |
 
 ### M5 — Documentation refresh

@@ -101,6 +101,7 @@ xcodebuild test \
 ```bash
 ./DiskHog/scripts/verify-build-config.sh
 ./DiskHog/scripts/build-release.sh
+./DiskHog/scripts/smoke-launch.sh
 ./DiskHog/scripts/create-dmg.sh
 ```
 
@@ -108,7 +109,9 @@ xcodebuild test \
 
 - Unit tests cover the main business logic in services and view models.
 - UI tests launch with `--ui-testing` to avoid live permission prompts.
-- Some UI content assertions are currently skipped because the macOS SwiftUI accessibility tree is unstable in the test runner.
+- UI tests use deterministic sample data and cover list navigation, refresh, statistics tab switching, chart switching, empty states, and launch performance.
+- `scripts/smoke-launch.sh` validates that a built app starts and remains alive without using XCTest automation.
+- Scan and snapshot tests should verify hidden-file coverage, partial-scan warnings, and that incomplete scans are not persisted as historical data.
 - Manual testing still matters for:
   - Full Disk Access onboarding
   - menu bar presentation

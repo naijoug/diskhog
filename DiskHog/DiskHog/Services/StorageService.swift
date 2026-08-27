@@ -7,8 +7,15 @@
 
 import Foundation
 
+protocol SnapshotStoring: AnyObject {
+    func saveSnapshot(_ snapshot: DiskSnapshot) throws
+    func loadSnapshots() throws -> [DiskSnapshot]
+    func deleteOldSnapshots(olderThan days: Int) throws
+    func getLatestSnapshot() -> DiskSnapshot?
+}
+
 /// 管理磁盘快照的持久化存储服务
-class StorageService {
+class StorageService: SnapshotStoring {
     
     // MARK: - Properties
     
@@ -214,5 +221,37 @@ class StorageService {
         formatter.dateFormat = "yyyy-MM-dd"
         let dateString = formatter.string(from: date)
         return "snapshot_\(dateString).json"
+    }
+}
+
+final class InMemoryStorageService: SnapshotStoring {
+    private var snapshots: [DiskSnapshot] = []
+
+    func saveSnapshot(_ snapshot: DiskSnapshot) throws {
+        snapshots.removeAll {
+            Calendar.current.isDate($0.date, inSameDayAs: snapshot.date)
+        }
+        snapshots.append(snapshot)
+        snapshots.sort { $0.date > $1.date }
+    }
+
+    func loadSnapshots() throws -> [DiskSnapshot] {
+        snapshots
+    }
+
+    func deleteOldSnapshots(olderThan days: Int) throws {
+        guard days > 0 else { return }
+
+        let cutoffDate = Calendar.current.date(
+            byAdding: .day,
+            value: -days,
+            to: Date()
+        ) ?? Date()
+
+        snapshots.removeAll { $0.date < cutoffDate }
+    }
+
+    func getLatestSnapshot() -> DiskSnapshot? {
+        snapshots.first
     }
 }

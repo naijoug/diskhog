@@ -3,7 +3,7 @@
 # DiskHog Build Configuration Verification Script
 # This script verifies that the Release build configuration is properly set
 
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -13,6 +13,7 @@ echo "🔍 Verifying DiskHog Build Configuration..."
 echo ""
 
 PROJECT_FILE="DiskHog.xcodeproj/project.pbxproj"
+FAILURES=0
 
 # Check if project file exists
 if [ ! -f "$PROJECT_FILE" ]; then
@@ -23,19 +24,65 @@ fi
 echo "✅ Project file found"
 echo ""
 
-# Function to check build setting
+# Load effective Release build settings from Xcode so this script checks the
+# values that will actually be used for distribution builds.
+echo "📋 Loading effective Release build settings..."
+BUILD_SETTINGS="$(xcodebuild \
+    -project DiskHog.xcodeproj \
+    -target DiskHog \
+    -configuration Release \
+    -showBuildSettings)"
+echo "✅ Release build settings loaded"
+echo ""
+
+setting_value() {
+    local setting_name=$1
+
+    awk -F' = ' -v key="$setting_name" '
+        $1 ~ "^[[:space:]]*" key "$" {
+            print $2
+            exit
+        }
+    ' <<< "$BUILD_SETTINGS"
+}
+
 check_setting() {
     local setting_name=$1
     local expected_value=$2
-    local config=$3
-    
-    echo "Checking $setting_name in $config configuration..."
-    
-    # This is a simplified check - in practice, you'd use xcodebuild or PlistBuddy
-    if grep -q "$setting_name" "$PROJECT_FILE"; then
-        echo "  ✅ $setting_name is configured"
+    local actual_value
+
+    actual_value="$(setting_value "$setting_name")"
+
+    if [ "$actual_value" = "$expected_value" ]; then
+        echo "✅ $setting_name = $actual_value"
     else
-        echo "  ⚠️  $setting_name may not be explicitly set (using default)"
+        echo "❌ $setting_name expected '$expected_value' but found '${actual_value:-<unset>}'"
+        FAILURES=$((FAILURES + 1))
+    fi
+}
+
+check_file() {
+    local file=$1
+
+    if [ -e "$file" ]; then
+        echo "✅ $file exists"
+    else
+        echo "❌ $file not found"
+        FAILURES=$((FAILURES + 1))
+    fi
+}
+
+check_executable() {
+    local file=$1
+
+    if [ -x "$file" ]; then
+        echo "✅ $file is executable"
+    elif [ -f "$file" ]; then
+        echo "❌ $file exists but is not executable"
+        FAILURES=$((FAILURES + 1))
+    else
+        echo "❌ $file not found"
+        FAILURES=$((FAILURES + 1))
     fi
 }
 
@@ -43,15 +90,25 @@ echo "📋 Release Configuration Settings:"
 echo ""
 
 # Check key optimization settings
-check_setting "SWIFT_COMPILATION_MODE" "wholemodule" "Release"
-check_setting "SWIFT_OPTIMIZATION_LEVEL" "-O" "Release"
-check_setting "DEBUG_INFORMATION_FORMAT" "dwarf-with-dsym" "Release"
-check_setting "ENABLE_NS_ASSERTIONS" "NO" "Release"
-check_setting "MTL_FAST_MATH" "YES" "Release"
+check_setting "SWIFT_COMPILATION_MODE" "wholemodule"
+check_setting "SWIFT_OPTIMIZATION_LEVEL" "-O"
+check_setting "DEBUG_INFORMATION_FORMAT" "dwarf-with-dsym"
+check_setting "ENABLE_NS_ASSERTIONS" "NO"
+check_setting "MTL_FAST_MATH" "YES"
+check_setting "DEAD_CODE_STRIPPING" "YES"
+check_setting "ENABLE_CODE_COVERAGE" "NO"
+check_setting "CLANG_COVERAGE_MAPPING" "NO"
+check_setting "STRIP_SWIFT_SYMBOLS" "YES"
+check_setting "ONLY_ACTIVE_ARCH" "NO"
+check_setting "VALIDATE_PRODUCT" "YES"
 
 echo ""
 echo "📋 Code Signing Settings:"
 echo ""
+
+check_setting "ENABLE_HARDENED_RUNTIME" "YES"
+check_setting "CODE_SIGN_ENTITLEMENTS" "DiskHog/DiskHog.entitlements"
+check_setting "CODE_SIGN_INJECT_BASE_ENTITLEMENTS" "NO"
 
 # Check entitlements file
 if [ -f "DiskHog/DiskHog.entitlements" ]; then
@@ -61,10 +118,12 @@ if [ -f "DiskHog/DiskHog.entitlements" ]; then
     if grep -q "com.apple.security.cs.allow-jit" "DiskHog/DiskHog.entitlements"; then
         echo "  ✅ Hardened Runtime entitlements configured"
     else
-        echo "  ⚠️  Hardened Runtime entitlements may be incomplete"
+        echo "  ❌ Hardened Runtime entitlements may be incomplete"
+        FAILURES=$((FAILURES + 1))
     fi
 else
     echo "❌ Entitlements file not found"
+    FAILURES=$((FAILURES + 1))
 fi
 
 echo ""
@@ -72,38 +131,11 @@ echo "📋 Build Scripts:"
 echo ""
 
 # Check if build scripts exist and are executable
-if [ -f "scripts/build-release.sh" ]; then
-    echo "✅ build-release.sh found"
-    if [ -x "scripts/build-release.sh" ]; then
-        echo "  ✅ Script is executable"
-    else
-        echo "  ⚠️  Script is not executable (run: chmod +x scripts/build-release.sh)"
-    fi
-else
-    echo "❌ build-release.sh not found"
-fi
-
-if [ -f "scripts/create-dmg.sh" ]; then
-    echo "✅ create-dmg.sh found"
-    if [ -x "scripts/create-dmg.sh" ]; then
-        echo "  ✅ Script is executable"
-    else
-        echo "  ⚠️  Script is not executable (run: chmod +x scripts/create-dmg.sh)"
-    fi
-else
-    echo "❌ create-dmg.sh not found"
-fi
-
-if [ -f "scripts/notarize-and-staple.sh" ]; then
-    echo "✅ notarize-and-staple.sh found"
-    if [ -x "scripts/notarize-and-staple.sh" ]; then
-        echo "  ✅ Script is executable"
-    else
-        echo "  ⚠️  Script is not executable (run: chmod +x DiskHog/scripts/notarize-and-staple.sh)"
-    fi
-else
-    echo "⚠️  notarize-and-staple.sh not found; distribution notarization is unavailable"
-fi
+check_executable "scripts/build-release.sh"
+check_executable "scripts/create-dmg.sh"
+check_executable "scripts/notarize-and-staple.sh"
+check_executable "scripts/build-and-package.sh"
+check_executable "scripts/smoke-launch.sh"
 
 echo ""
 echo "📋 Project Structure:"
@@ -117,11 +149,7 @@ required_files=(
 )
 
 for file in "${required_files[@]}"; do
-    if [ -e "$file" ]; then
-        echo "✅ $file exists"
-    else
-        echo "❌ $file not found"
-    fi
+    check_file "$file"
 done
 
 echo ""
@@ -129,17 +157,18 @@ echo "📋 Deployment Target:"
 echo ""
 
 # Check deployment target
-if grep -q "MACOSX_DEPLOYMENT_TARGET = 13.0" "$PROJECT_FILE"; then
-    echo "✅ Deployment target set to macOS 13.0"
-else
-    echo "⚠️  Deployment target may not be set correctly"
-fi
+check_setting "MACOSX_DEPLOYMENT_TARGET" "13.0"
 
 echo ""
 echo "🎯 Verification Summary:"
 echo ""
-echo "The build configuration has been verified."
-echo "Review any warnings (⚠️) above and address them if needed."
+
+if [ "$FAILURES" -gt 0 ]; then
+    echo "❌ Build configuration verification failed with $FAILURES issue(s)."
+    exit 1
+fi
+
+echo "✅ Build configuration has been verified."
 echo ""
 echo "To build the Release version:"
 echo "  1. Run: ./DiskHog/scripts/build-release.sh"

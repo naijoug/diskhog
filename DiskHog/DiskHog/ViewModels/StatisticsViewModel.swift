@@ -43,7 +43,7 @@ class StatisticsViewModel: ObservableObject {
     // MARK: - Dependencies
     
     /// 存储服务
-    private let storageService: StorageService
+    private let storageService: any SnapshotStoring
     
     /// 图表数据服务
     private let chartService: ChartDataService
@@ -54,7 +54,7 @@ class StatisticsViewModel: ObservableObject {
     /// - Parameters:
     ///   - storageService: 存储服务实例
     ///   - chartService: 图表数据服务实例
-    init(storageService: StorageService, chartService: ChartDataService) {
+    init(storageService: any SnapshotStoring, chartService: ChartDataService) {
         self.storageService = storageService
         self.chartService = chartService
     }
@@ -137,6 +137,15 @@ class StatisticsViewModel: ObservableObject {
         ]
         lineChartData = chartService.prepareLineChartData(from: snapshots)
         pieChartData = chartService.preparePieChartData(from: snapshots[0])
+        isLoading = false
+        errorMessage = nil
+    }
+
+    /// 加载 UI 测试专用空状态。
+    func loadEmptyDataForUITests() {
+        snapshots = []
+        lineChartData = []
+        pieChartData = []
         isLoading = false
         errorMessage = nil
     }

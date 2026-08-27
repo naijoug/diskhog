@@ -10,40 +10,48 @@ import Foundation
 /// 负责管理每日快照的自动创建和清理
 @MainActor
 class SnapshotScheduler: ObservableObject {
-    
+
     // MARK: - Properties
-    
-    private let storageService: StorageService
+
+    private let storageService: any SnapshotStoring
     private let scanService: any DiskScanning
+    private let permissionManager: any PermissionManaging
     private var timer: Timer?
     private var hasStarted = false
-    
+
     /// 检查间隔（秒）- 每小时检查一次
     private let checkInterval: TimeInterval = 3600
-    
+
     // MARK: - Initialization
-    
-    init(storageService: StorageService, scanService: any DiskScanning) {
+
+    init(
+        storageService: any SnapshotStoring,
+        scanService: any DiskScanning,
+        permissionManager: any PermissionManaging = PermissionManager.shared
+    ) {
         self.storageService = storageService
         self.scanService = scanService
+        self.permissionManager = permissionManager
     }
-    
+
     // MARK: - Public Methods
-    
+
     /// 启动快照调度器
-    func start() {
+    func start(createImmediately: Bool = false) {
         guard !hasStarted else {
             Logger.shared.debug("快照调度器已启动，跳过重复启动")
             return
         }
-        
+
         hasStarted = true
-        
-        // 立即检查是否需要创建快照
-        Task {
-            await checkAndCreateSnapshot()
+        Logger.shared.info("快照调度器已启动")
+
+        if createImmediately {
+            Task {
+                await checkAndCreateSnapshot()
+            }
         }
-        
+
         // 设置定时器，每小时检查一次
         timer = Timer.scheduledTimer(
             withTimeInterval: checkInterval,
@@ -54,43 +62,48 @@ class SnapshotScheduler: ObservableObject {
             }
         }
     }
-    
+
     /// 停止快照调度器
     func stop() {
         timer?.invalidate()
         timer = nil
         hasStarted = false
     }
-    
+
     // MARK: - Private Methods
-    
+
     /// 检查是否需要创建今日快照，如果需要则创建
     private func checkAndCreateSnapshot() async {
+        guard permissionManager.hasFullDiskAccess() else {
+            Logger.shared.info("未检测到完全磁盘访问权限，跳过每日快照")
+            return
+        }
+
         // 检查是否需要创建今日快照
         guard shouldCreateSnapshot() else {
             Logger.shared.info("今日快照已存在，跳过创建")
             return
         }
-        
+
         Logger.shared.info("开始创建每日快照")
-        
+
         do {
             // 在后台线程执行扫描
             let snapshot = try await createDailySnapshot()
-            
+
             // 保存快照
             try storageService.saveSnapshot(snapshot)
             Logger.shared.info("每日快照创建成功")
-            
+
             // 清理旧快照（保留 90 天）
             try storageService.deleteOldSnapshots(olderThan: 90)
             Logger.shared.info("旧快照清理完成")
-            
+
         } catch {
             Logger.shared.error("创建每日快照失败: \(error.localizedDescription)")
         }
     }
-    
+
     /// 检查是否需要创建今日快照
     /// - Returns: 如果今日还没有快照则返回 true
     private func shouldCreateSnapshot() -> Bool {
@@ -98,45 +111,66 @@ class SnapshotScheduler: ObservableObject {
             // 没有任何快照，需要创建
             return true
         }
-        
+
         // 检查最新快照是否是今天创建的
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         let snapshotDay = calendar.startOfDay(for: latestSnapshot.date)
-        
+
         return today > snapshotDay
     }
-    
+
     /// 创建每日快照
     /// - Returns: 新创建的磁盘快照
     private func createDailySnapshot() async throws -> DiskSnapshot {
         // 获取磁盘信息
         let fileManager = FileManager.default
         let homeDirectory = fileManager.homeDirectoryForCurrentUser
-        
+
         // 获取磁盘总大小和可用空间
         let attributes = try fileManager.attributesOfFileSystem(forPath: homeDirectory.path)
         let totalSize = attributes[.systemSize] as? Int64 ?? 0
         let freeSize = attributes[.systemFreeSize] as? Int64 ?? 0
-        
-        // 扫描顶级目录
-        let topDirectories = scanService.getTopLevelDirectories()
+
+        // 扫描顶级项目
+        let topLevelItems = scanService.getTopLevelItems()
         var allItems: [DiskItem] = []
-        
-        // 扫描每个顶级目录（限制深度为 3 以提高性能）
-        for directory in topDirectories {
+        var skippedPaths: [String] = []
+        var failedItems: [String] = []
+
+        // 扫描每个顶级项目（目录限制深度为 3 以提高性能）
+        for itemURL in topLevelItems {
             do {
-                let item = try await scanService.scanDirectory(at: directory, maxDepth: 3)
-                allItems.append(item)
+                try Task.checkCancellation()
+                let report = try await scanService.scanDirectoryWithReport(
+                    at: itemURL,
+                    maxDepth: 3,
+                    useCache: true
+                )
+                allItems.append(report.item)
+                skippedPaths.append(contentsOf: report.skippedPaths)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
-                Logger.shared.warning("扫描目录失败 \(directory.path): \(error.localizedDescription)")
+                Logger.shared.warning("扫描项目失败 \(itemURL.path): \(error.localizedDescription)")
+                failedItems.append(itemURL.lastPathComponent)
                 continue
             }
         }
-        
+
+        guard !allItems.isEmpty else {
+            throw DiskHogError.scanFailed(reason: "每日快照扫描没有获得任何可用项目")
+        }
+
+        guard failedItems.isEmpty && skippedPaths.isEmpty else {
+            throw DiskHogError.scanFailed(
+                reason: "每日快照扫描不完整，失败项目 \(failedItems.count) 个，跳过项目 \(skippedPaths.count) 个"
+            )
+        }
+
         // 按大小排序并取前 20 个
         let topItems = Array(allItems.sorted { $0.size > $1.size }.prefix(20))
-        
+
         // 创建快照
         return DiskSnapshot(
             date: Date(),

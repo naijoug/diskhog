@@ -33,7 +33,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - explains Full Disk Access and polls for permission changes
 - `Views/DiskUsageListView.swift`
   - owns a `DiskUsageViewModel`
-  - renders scan progress, list navigation, empty states, and refresh
+  - renders scan progress, cancellation, list navigation, empty states, and refresh
 - `Views/StatisticsView.swift`
   - owns a `StatisticsViewModel`
   - renders line and pie chart states
@@ -47,8 +47,8 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 - `DiskUsageViewModel`
   - root scan results
   - directory drill-down path
-  - progress/error state
-  - snapshot creation after successful scans
+  - cancellable scan task plus progress/error/warning state
+  - snapshot creation after complete scans
 - `StatisticsViewModel`
   - persisted snapshot loading
   - chart type selection
@@ -61,6 +61,8 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - falls back to protected directories such as Safari, Mail, and Messages
 - `DiskScanService`
   - recursively scans the file system
+  - includes hidden files and directories in scan totals
+  - returns `DiskScanReport` coverage metadata for skipped paths
   - uses a five-minute in-memory cache shared by the app shell and disk-usage screen
   - stops deep recursion at `maxDepth` and computes directory totals when needed
 - `StorageService`
@@ -72,7 +74,8 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - groups top items into categories for pie-chart display
 - `SnapshotScheduler`
   - checks hourly whether today's snapshot already exists
-  - creates a snapshot by scanning top-level home-directory folders
+  - creates a snapshot by scanning top-level home-directory files and folders
+  - requires Full Disk Access and skips saving if scan coverage is incomplete
 
 ## End-To-End Flows
 
@@ -87,11 +90,13 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 ### 2. Disk Usage Scan Flow
 
 1. `DiskUsageListView` triggers `DiskUsageViewModel.startScan()`.
-2. `DiskUsageViewModel` asks `DiskScanService` for top-level directories in the user's home folder.
-3. Each directory is scanned recursively and converted into a `DiskItem` tree.
+2. `DiskUsageViewModel` asks `DiskScanService` for top-level files and directories in the user's home folder.
+3. Each directory is scanned recursively, including hidden items, and converted into a `DiskScanReport` with a `DiskItem` tree plus skipped-path metadata.
 4. Results are sorted by size and assigned to `rootItems`.
-5. A successful root scan creates a `DiskSnapshot` with the top 20 items.
-6. `StorageService` writes the snapshot JSON and removes entries older than 90 days.
+5. The loading UI can cancel the active scan task.
+6. A complete root scan creates a `DiskSnapshot` with the top 20 items.
+7. If any directory fails or any path is skipped, the UI shows a warning and snapshot persistence is skipped.
+8. `StorageService` writes complete snapshot JSON and removes entries older than 90 days.
 
 ### 3. Directory Navigation Flow
 
@@ -111,14 +116,15 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 
 ### 5. Background Snapshot Flow
 
-1. `SnapshotScheduler.start()` runs immediately and then every hour.
-2. The scheduler checks whether a snapshot for the current day already exists.
-3. If not, it scans top-level directories with a shallower depth than the interactive screen.
-4. The resulting snapshot is saved and old snapshots are trimmed.
+1. `SnapshotScheduler.start()` schedules an hourly check.
+2. The scheduler first verifies Full Disk Access, then checks whether a snapshot for the current day already exists.
+3. If not, it scans top-level files and directories with a shallower depth than the interactive screen.
+4. Complete scan results are saved and old snapshots are trimmed; partial or empty scans are discarded.
 
 ## Data Model Notes
 
 - `DiskItem` represents a file or directory and can recursively embed `children`.
+- `DiskScanReport` wraps a `DiskItem` tree with skipped-path metadata so callers can distinguish complete and partial scans.
 - `DiskSnapshot` stores a point-in-time disk summary plus the top 20 largest items.
 - `ChartDataPoint` is a view-oriented projection rather than a persistence model.
 - `DiskHogError` centralizes user-facing failure text for scan and storage failures.
@@ -130,12 +136,13 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 - Permission checks, scanning, storage, chart shaping, and scheduling live in separate services.
 - UI state is kept out of the service layer.
 - Unit tests target the service and view-model layers directly.
+- UI tests launch with deterministic sample data and cover content-level disk usage and statistics workflows without live filesystem scans.
 
 ### Important Current Constraints
 
 - The app uses a lightweight dependency bundle rather than a broader environment-based container.
 - `DiskUsageListView` and `StatisticsView` still own their view models, but those view models now receive shared services from the app shell.
-- UI tests intentionally skip some flaky content-level assertions and rely on deterministic sample data.
+- Historical statistics intentionally ignore partial scans because incomplete disk totals are not release-quality data.
 
 ## Safe Extension Points
 
@@ -147,5 +154,6 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 ## Risk Areas
 
 - Any change to scan depth or recursion behavior affects performance, snapshot size, and test determinism.
+- Any change to scan coverage metadata affects when snapshots are considered safe to persist.
 - Any change to permission detection affects onboarding and real-world scan coverage.
 - Any change to snapshot format must stay backward-compatible with existing JSON files or provide migration behavior.

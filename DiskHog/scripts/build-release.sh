@@ -37,12 +37,15 @@ fi
 echo "🧹 Cleaning build folder..."
 xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release
 
-BUILD_ARGS=(
-    -project DiskHog.xcodeproj
-    -scheme DiskHog
-    -configuration Release
-    -derivedDataPath ./build
-)
+	BUILD_ARGS=(
+	    -project DiskHog.xcodeproj
+	    -scheme DiskHog
+	    -configuration Release
+	    -derivedDataPath ./build
+	    ENABLE_CODE_COVERAGE=NO
+	    CLANG_COVERAGE_MAPPING=NO
+	    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+	)
 
 if [ "$SIGNING_IDENTITY" = "-" ]; then
     BUILD_ARGS+=(
@@ -68,6 +71,20 @@ xcodebuild build "${BUILD_ARGS[@]}"
 echo "🔎 Verifying application signature..."
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"
 codesign -dv --verbose=4 "$APP_PATH" 2>&1 | sed -n '1,12p'
+
+echo "🔎 Verifying release entitlements..."
+ENTITLEMENTS_PLIST="$(mktemp)"
+trap 'rm -f "$ENTITLEMENTS_PLIST"' EXIT
+codesign -d --entitlements :- "$APP_PATH" > "$ENTITLEMENTS_PLIST" 2>/dev/null
+
+if GET_TASK_ALLOW="$(/usr/libexec/PlistBuddy -c "Print :com.apple.security.get-task-allow" "$ENTITLEMENTS_PLIST" 2>/dev/null)"; then
+    if [ "$GET_TASK_ALLOW" = "true" ]; then
+        echo "❌ Release app must not include com.apple.security.get-task-allow=true"
+        exit 1
+    fi
+fi
+
+echo "✅ Release entitlements do not allow task attachment"
 
 echo "✅ Build completed successfully!"
 echo "📦 Application location: $APP_PATH"

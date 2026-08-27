@@ -23,11 +23,12 @@
       </BuildActionEntries>
    </BuildAction>
    <TestAction
-      buildConfiguration = "Debug"
-      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
-      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
-      shouldUseLaunchSchemeArgsEnv = "YES"
-      shouldAutocreateTestPlan = "YES">
+	      buildConfiguration = "Debug"
+	      selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
+	      selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
+	      shouldUseLaunchSchemeArgsEnv = "YES"
+	      codeCoverageEnabled = "NO"
+	      shouldAutocreateTestPlan = "YES">
       <Testables>
          <TestableReference
             skipped = "NO"

@@ -19,13 +19,13 @@ struct StatisticsView: View {
     @MainActor
     init() {
         self.init(
-            storageService: AppDependencies.makeDefault().storageService,
+            storageService: AppDependencies.makePreview().storageService,
             chartService: ChartDataService()
         )
     }
     
     init(
-        storageService: StorageService,
+        storageService: any SnapshotStoring,
         chartService: ChartDataService
     ) {
         _viewModel = StateObject(
@@ -80,7 +80,11 @@ struct StatisticsView: View {
         .task {
             // 视图出现时加载统计数据
             if AppEnvironment.isUITesting {
-                viewModel.loadSampleDataForUITests()
+                if AppEnvironment.usesEmptyStatistics {
+                    viewModel.loadEmptyDataForUITests()
+                } else {
+                    viewModel.loadSampleDataForUITests()
+                }
             } else {
                 await viewModel.loadStatistics()
             }
@@ -96,6 +100,7 @@ struct StatisticsView: View {
                 Text("磁盘占用统计")
                     .font(.body)
                     .fontWeight(.semibold)
+                    .accessibilityIdentifier("statisticsTitle")
                 
                 if !viewModel.snapshots.isEmpty {
                     Text(dateRangeText)
@@ -103,26 +108,60 @@ struct StatisticsView: View {
                         .foregroundColor(.secondary)
                 }
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("statisticsTitle")
             .accessibilityLabel("磁盘占用统计")
             .accessibilityValue(viewModel.snapshots.isEmpty ? "暂无数据" : dateRangeText)
             
             Spacer()
             
-            // 图表类型切换器
-            Picker("图表类型", selection: $viewModel.selectedChartType) {
-                Text("折线图").tag(StatisticsViewModel.ChartType.line)
-                Text("饼图").tag(StatisticsViewModel.ChartType.pie)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 200)
-            .accessibilityIdentifier("chartTypePicker")
-            .accessibilityLabel("图表类型选择器")
-            .accessibilityValue(viewModel.selectedChartType == .line ? "折线图" : "饼图")
-            .accessibilityHint("选择要显示的图表类型")
+            chartTypeSwitcher
         }
         .padding()
+    }
+
+    private var chartTypeSwitcher: some View {
+        HStack(spacing: 0) {
+            chartTypeButton("折线图", type: .line, identifier: "lineChartTypeButton")
+            chartTypeButton("饼图", type: .pie, identifier: "pieChartTypeButton")
+        }
+        .padding(2)
+        .frame(width: 200)
+        .background(Color(nsColor: .controlBackgroundColor))
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(
+            RoundedRectangle(cornerRadius: 6)
+                .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("chartTypePicker")
+        .accessibilityLabel("图表类型选择器")
+        .accessibilityValue(viewModel.selectedChartType == .line ? "折线图" : "饼图")
+    }
+
+    private func chartTypeButton(
+        _ title: String,
+        type: StatisticsViewModel.ChartType,
+        identifier: String
+    ) -> some View {
+        let isSelected = viewModel.selectedChartType == type
+
+        return Button {
+            viewModel.switchChartType(type)
+        } label: {
+            Text(title)
+                .font(.caption)
+                .fontWeight(isSelected ? .semibold : .regular)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .foregroundColor(isSelected ? .white : .primary)
+                .background(
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(isSelected ? Color.accentColor : Color.clear)
+                )
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+        .accessibilityLabel(title)
+        .accessibilityValue(isSelected ? "已选择" : "未选择")
     }
     
     /// 图表内容
@@ -143,6 +182,7 @@ struct StatisticsView: View {
                     Text("饼图需要 macOS 14.0 或更高版本")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                        .accessibilityIdentifier("pieChartUnavailableMessage")
                 }
                 
                 // 图例和说明
@@ -213,6 +253,7 @@ struct StatisticsView: View {
                 .accessibilityHint("显示每日磁盘使用空间的变化趋势")
             }
         }
+        .accessibilityIdentifier("lineChart")
     }
     
     /// 饼图视图
@@ -247,6 +288,7 @@ struct StatisticsView: View {
                     .accessibilityLabel("磁盘占用分布饼图")
                     .accessibilityValue(pieChartAccessibilityValue)
                     .accessibilityHint("显示不同类别文件占用磁盘空间的比例")
+                    .accessibilityIdentifier("pieChart")
                     
                     // 数据列表
                     VStack(alignment: .leading, spacing: 8) {
@@ -274,6 +316,7 @@ struct StatisticsView: View {
                             }
                             .padding(.vertical, 4)
                             .accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("category.\(dataPoint.category ?? "未知")")
                             .accessibilityLabel("\(dataPoint.category ?? "未知")类别")
                             .accessibilityValue("占用 \(formatBytes(dataPoint.usedSpace))，\(percentageText(for: dataPoint))")
                         }
@@ -308,6 +351,7 @@ struct StatisticsView: View {
                     Text("共 \(viewModel.snapshots.count) 个快照")
                         .font(.caption)
                         .foregroundColor(.secondary)
+                        .accessibilityIdentifier("snapshotCountLabel")
                 }
             }
         }
@@ -380,6 +424,7 @@ struct StatisticsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("statisticsEmptyState")
         .accessibilityLabel("暂无统计数据，应用会每日自动创建磁盘快照")
     }
     

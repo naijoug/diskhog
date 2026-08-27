@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DiskHog</title>
+    <style id="theme-vars">
+/* DiskHog Redesign — Modern Dark Professional
+   Single brand primary hue (teal/cyan) + neutral slate surfaces.
+   Light + Dark dual mode; dark is the default product appearance. */
+
+:root {
+  /* ---- Brand primary scale (teal/cyan) ---- */
+  --dh-primary-50:  #e6fbf8;
+  --dh-primary-100: #c2f5ee;
+  --dh-primary-200: #8fe9de;
+  --dh-primary-300: #57d8c9;
+  --dh-primary-400: #2cc0b1;
+  --dh-primary-500: #14a89a;   /* base brand */
+  --dh-primary-600: #0c8a80;
+  --dh-primary-700: #0c6e67;
+  --dh-primary-800: #0d564f;
+  --dh-primary-900: #0c423d;
+
+  /* ---- Neutral slate scale ---- */
+  --dh-neutral-0:   #ffffff;
+  --dh-neutral-50:  #f6f8fa;
+  --dh-neutral-100: #eef1f5;
+  --dh-neutral-200: #dde3ea;
+  --dh-neutral-300: #c2cbd6;
+  --dh-neutral-400: #97a3b2;
+  --dh-neutral-500: #6b7785;
+  --dh-neutral-600: #4c5663;
+  --dh-neutral-700: #343c47;
+  --dh-neutral-800: #20262f;
+  --dh-neutral-900: #141920;
+  --dh-neutral-950: #0c0f14;
+
+  /* ---- Semantic state colors (status only) ---- */
+  --dh-state-success: #2cc08a;
+  --dh-state-warning: #e0a83a;
+  --dh-state-error:   #e0604a;
+  --dh-state-info:    #3d9be0;
+
+  /* ---- Radius scale (restrained) ---- */
+  --dh-radius-sm: 4px;
+  --dh-radius-md: 8px;
+  --dh-radius-lg: 14px;
+  --dh-radius-full: 9999px;
+
+  /* ---- Typography ---- */
+  --dh-font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --dh-font-mono: "JetBrains Mono", "SF Mono", "Roboto Mono", ui-monospace, "Menlo", monospace;
+
+  /* ---- Light mode semantic surfaces (default applied to .light) ---- */
+  --dh-bg:          var(--dh-neutral-50);
+  --dh-surface:     var(--dh-neutral-0);
+  --dh-surface-2:   var(--dh-neutral-100);
+  --dh-border:      var(--dh-neutral-200);
+  --dh-border-strong: var(--dh-neutral-300);
+  --dh-text:        var(--dh-neutral-900);
+  --dh-text-muted:  var(--dh-neutral-500);
+  --dh-text-faint:  var(--dh-neutral-400);
+  --dh-primary:     var(--dh-primary-600);
+  --dh-primary-soft: rgba(20, 168, 154, 0.12);
+}
+
+/* ===== Dark mode (product default) ===== */
+.dark {
+  --dh-bg:          var(--dh-neutral-950);
+  --dh-surface:     var(--dh-neutral-900);
+  --dh-surface-2:   var(--dh-neutral-800);
+  --dh-border:      rgba(255, 255, 255, 0.07);
+  --dh-border-strong: rgba(255, 255, 255, 0.14);
+  --dh-text:        #e9edf2;
+  --dh-text-muted:  var(--dh-neutral-400);
+  --dh-text-faint:  var(--dh-neutral-500);
+  --dh-primary:     var(--dh-primary-400);
+  --dh-primary-soft: rgba(44, 192, 177, 0.14);
+}
+
+/* ===== Typography helpers ===== */
+.dh-h1 { font-family: var(--dh-font-sans); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; color: var(--dh-text); }
+.dh-h2 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 18px; line-height: 1.25; letter-spacing: -0.01em; color: var(--dh-text); }
+.dh-h3 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 14px; line-height: 1.3; color: var(--dh-text); }
+.dh-body { font-family: var(--dh-font-sans); font-weight: 400; font-size: 13px; line-height: 1.5; color: var(--dh-text); }
+.dh-caption { font-family: var(--dh-font-sans); font-weight: 400; font-size: 11px; line-height: 1.4; color: var(--dh-text-muted); }
+.dh-mono { font-family: var(--dh-font-mono); font-variant-numeric: tabular-nums; }
+.dh-num { font-family: var(--dh-font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--dh-primary);
+    --color-border: var(--dh-border);
+  }
+  @layer base {
+    body { background: var(--dh-surface); color: var(--dh-foreground); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased" style="background: var(--dh-bg);">
+    <main class="min-h-screen w-full flex items-start justify-center px-4 py-10" style="background: var(--dh-bg);">
+      <!-- ===== 菜单栏弹窗式窗口外壳 (project-shell) ===== -->
+      <!-- 复用说明：leaf 页面复制本文件后，仅替换标注的 SLOT 区域，外壳结构保持不变 -->
+      <div class="relative w-full" style="max-width: 600px;">
+
+        <!-- 顶部锚点指示三角：暗示从菜单栏锚点弹出 -->
+        <div class="flex justify-center" aria-hidden="true">
+          <div style="width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-bottom:9px solid var(--dh-surface);filter: drop-shadow(0 -1px 0 var(--dh-border-strong));"></div>
+        </div>
+
+        <!-- 弹窗主面板：固定宽约 600px、高约 800px，14px 圆角，极细描边，柔和悬浮投影 -->
+        <section
+          class="flex flex-col overflow-hidden"
+          style="height: 800px; background: var(--dh-surface); border: 1px solid var(--dh-border); border-radius: var(--dh-radius-lg); box-shadow: 0 24px 60px -20px rgba(0,0,0,0.55), 0 4px 14px -6px rgba(0,0,0,0.4);">
+
+          <!-- ============ 1. 窗口标题栏 header ============ -->
+          <header class="flex items-center gap-3 px-5 py-4 shrink-0" style="border-bottom: 1px solid var(--dh-border);">
+            <!-- 左侧品牌区：硬盘图标 + 标题 + 副标语 -->
+            <div class="flex items-center gap-3 min-w-0 flex-1">
+              <!-- 青色实心外置硬盘图标 (内联 SVG) -->
+              <span class="shrink-0 inline-flex items-center justify-center" style="width:34px;height:34px;border-radius:var(--dh-radius-md);background:var(--dh-primary-soft);">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <rect x="3" y="6" width="18" height="12" rx="2.5" fill="var(--dh-primary)"/>
+                  <circle cx="17" cy="12" r="1.6" fill="var(--dh-surface)"/>
+                  <rect x="6" y="11" width="6" height="2" rx="1" fill="var(--dh-surface)" opacity="0.85"/>
+                </svg>
+              </span>
+              <div class="min-w-0">
+                <h1 class="dh-h2 truncate" style="font-size:16px;">DiskHog</h1>
+                <p class="dh-caption truncate" style="color: var(--dh-text-muted);">Find what's hogging your disk</p>
+              </div>
+            </div>
+
+            <!-- 右侧操作区插槽：默认放一个圆形幽灵刷新按钮 -->
+            <!-- SLOT:headerActions -->
+            <div class="shrink-0 flex items-center gap-2">
+              <button type="button" data-dom-id="action-refresh" aria-label="刷新扫描"
+                class="dh-ghost-btn inline-flex items-center justify-center"
+                style="width:34px;height:34px;border-radius:var(--dh-radius-full);color:var(--dh-text-muted);border:1px solid var(--dh-border);background:transparent;">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                  <path d="M21 3v6h-6"/>
+                </svg>
+              </button>
+            </div>
+            <!-- /SLOT:headerActions -->
+          </header>
+
+          <!-- ============ 2. 分段式 Tab 栏 ============ -->
+          <div class="px-5 pt-4 pb-3 shrink-0">
+            <div class="dh-segmented inline-flex w-full p-1" role="tablist" aria-label="主视图切换"
+              style="background: var(--dh-surface-2); border-radius: var(--dh-radius-md); border: 1px solid var(--dh-border);">
+              <!-- SLOT:activeTab —— 当前外壳默认让"磁盘占用"为激活态；leaf 页面替换 aria-selected / data-active 与对应样式即可 -->
+              <button type="button" id="tab-usage" data-dom-id="tab-usage" data-tab-key="usage" data-active="true"
+                role="tab" aria-selected="true"
+                class="dh-tab flex-1 inline-flex items-center justify-center gap-1.5 px-3 h-9 whitespace-nowrap"
+                style="border-radius: var(--dh-radius-sm); font-size:13px; font-weight:600;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 14h7l1.5 3h1L14 12h7"/>
+                  <path d="M3 5h18v14H3z" opacity="0"/>
+                  <rect x="3" y="4" width="18" height="16" rx="2"/>
+                </svg>
+                磁盘占用
+              </button>
+              <button type="button" id="tab-stats" data-dom-id="tab-stats" data-tab-key="stats" data-active="false"
+                role="tab" aria-selected="false"
+                class="dh-tab flex-1 inline-flex items-center justify-center gap-1.5 px-3 h-9 whitespace-nowrap"
+                style="border-radius: var(--dh-radius-sm); font-size:13px; font-weight:600;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M4 19V10"/><path d="M10 19V5"/><path d="M16 19v-6"/><path d="M3 19h18"/>
+                </svg>
+                统计
+              </button>
+              <!-- /SLOT:activeTab -->
+            </div>
+          </div>
+
+          <!-- ============ 3. 主内容区 bodyContent 插槽 ============ -->
+          <div class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 pb-4">
+            <!-- SLOT:bodyContent -->
+            <div class="h-full w-full flex items-center justify-center text-center">
+              <p class="dh-body" style="color: var(--dh-text-faint);">
+                <!-- 页面主体内容插槽 -->
+                页面主体内容插槽
+              </p>
+            </div>
+            <!-- /SLOT:bodyContent -->
+          </div>
+
+          <!-- ============ 4. 底部状态条 footer ============ -->
+          <footer class="flex items-center gap-3 px-5 py-3 shrink-0" style="border-top: 1px solid var(--dh-border);">
+            <!-- SLOT:footerContent -->
+            <!-- 左侧：扫描状态信息（info 侧弹性、可截断） -->
+            <p class="dh-caption truncate min-w-0 flex-1" style="color: var(--dh-text-faint);">
+              已扫描主目录 · <span class="dh-num">1,284</span> 项
+            </p>
+            <!-- 右侧：退出按钮（action 侧固定、不压缩） -->
+            <button type="button" data-dom-id="action-quit"
+              class="dh-ghost-btn shrink-0 inline-flex items-center gap-2 px-2.5 h-7 whitespace-nowrap"
+              style="border-radius: var(--dh-radius-sm); font-size:12px; color: var(--dh-text-faint); background: transparent;">
+              退出 DiskHog
+              <kbd class="dh-mono" style="font-size:11px; padding:1px 5px; border-radius:var(--dh-radius-sm); background:var(--dh-surface-2); color:var(--dh-text-muted); border:1px solid var(--dh-border);">⌘Q</kbd>
+            </button>
+            <!-- /SLOT:footerContent -->
+          </footer>
+
+        </section>
+      </div>
+    </main>
+
+    <!-- 自定义交互样式：放在 body 内（fill-html-head.mjs 会重写 head，不可置于 head） -->
+    <style>
+      /* 分段控件 tab：激活态用主色浅底 + 主色文字 + 主色细底边；非激活态弱化 */
+      .dh-tab {
+        color: var(--dh-text-muted);
+        background: transparent;
+        border: 1px solid transparent;
+        transition: color 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms cubic-bezier(.2,.8,.2,1);
+        cursor: pointer;
+      }
+      .dh-tab[data-active="true"] {
+        color: var(--dh-primary);
+        background: var(--dh-primary-soft);
+        border-color: var(--dh-primary);
+      }
+      .dh-tab:hover:not([data-active="true"]) { color: var(--dh-text); }
+      .dh-tab:focus-visible { outline: 2px solid var(--dh-primary); outline-offset: 1px; }
+
+      /* 幽灵图标/文本按钮：hover 单通道反馈 */
+      .dh-ghost-btn {
+        transition: color 140ms cubic-bezier(.2,.8,.2,1), background-color 140ms cubic-bezier(.2,.8,.2,1), border-color 140ms cubic-bezier(.2,.8,.2,1);
+        cursor: pointer;
+      }
+      .dh-ghost-btn:hover { color: var(--dh-text); background: var(--dh-surface-2); }
+      .dh-ghost-btn:focus-visible { outline: 2px solid var(--dh-primary); outline-offset: 1px; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .dh-tab, .dh-ghost-btn { transition-duration: 0.01ms; }
+      }
+    </style>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

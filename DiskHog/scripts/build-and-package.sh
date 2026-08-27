@@ -17,6 +17,7 @@ APP_NAME="DiskHog"
 DMG_PATH="./${APP_NAME}-1.0.dmg"
 RUN_NOTARIZATION=0
 NON_INTERACTIVE=0
+NOTARY_PROFILE="${NOTARY_PROFILE:-DiskHogNotary}"
 
 for arg in "$@"; do
     case "$arg" in
@@ -34,6 +35,7 @@ for arg in "$@"; do
             echo "  DEVELOPMENT_TEAM          Optional Apple Developer team ID"
             echo "  NOTARY_PROFILE            notarytool keychain profile (default: DiskHogNotary)"
             echo "  SKIP_DMG_SIGN=1           allow local unsigned DMG packaging"
+            echo "  SKIP_SMOKE_LAUNCH=1       skip app startup smoke test"
             exit 0
             ;;
         *)
@@ -44,9 +46,24 @@ for arg in "$@"; do
     esac
 done
 
-if [ "$RUN_NOTARIZATION" = "1" ] && [ -z "${DEVELOPER_ID_APPLICATION:-}" ]; then
-    echo "❌ --notarize requires DEVELOPER_ID_APPLICATION to be set."
-    exit 1
+if [ "$RUN_NOTARIZATION" = "1" ]; then
+    if [ -z "${DEVELOPER_ID_APPLICATION:-}" ]; then
+        echo "❌ --notarize requires DEVELOPER_ID_APPLICATION to be set."
+        exit 1
+    fi
+
+    if ! security find-identity -v -p codesigning | grep -Fq "$DEVELOPER_ID_APPLICATION"; then
+        echo "❌ Developer ID signing identity is not available: $DEVELOPER_ID_APPLICATION"
+        echo "Run: security find-identity -v -p codesigning"
+        exit 1
+    fi
+
+    if ! xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1; then
+        echo "❌ notarytool keychain profile '$NOTARY_PROFILE' is not available."
+        echo "Create it with:"
+        echo "xcrun notarytool store-credentials \"$NOTARY_PROFILE\" --apple-id <apple-id> --team-id <team-id> --password <app-specific-password>"
+        exit 1
+    fi
 fi
 
 echo "🚀 DiskHog Complete Build and Package Process"
@@ -74,9 +91,18 @@ echo "Step 2: Building release..."
 "$SCRIPT_DIR/build-release.sh"
 echo ""
 
-# Step 3: Create DMG
+# Step 3: Smoke-test built app launch
+if [ "${SKIP_SMOKE_LAUNCH:-0}" = "1" ]; then
+    echo "Step 3: Skipping app startup smoke test..."
+else
+    echo "Step 3: Running app startup smoke test..."
+    "$SCRIPT_DIR/smoke-launch.sh"
+fi
 echo ""
-echo "Step 3: Creating DMG installer..."
+
+# Step 4: Create DMG
+echo ""
+echo "Step 4: Creating DMG installer..."
 if [ "$RUN_NOTARIZATION" = "1" ]; then
     REQUIRE_DMG_SIGN=1 "$SCRIPT_DIR/create-dmg.sh"
 else
@@ -84,15 +110,15 @@ else
 fi
 echo ""
 
-# Step 4: Notarize and staple, when requested
+# Step 5: Notarize and staple, when requested
 if [ "$RUN_NOTARIZATION" = "1" ]; then
     echo ""
-    echo "Step 4: Notarizing and stapling DMG..."
+    echo "Step 5: Notarizing and stapling DMG..."
     "$SCRIPT_DIR/notarize-and-staple.sh" "$DMG_PATH"
     echo ""
 fi
 
-# Step 5: Summary
+# Step 6: Summary
 echo "=============================================="
 echo "✅ Build and Package Complete!"
 echo ""

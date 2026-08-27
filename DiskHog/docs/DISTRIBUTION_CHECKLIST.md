@@ -36,11 +36,13 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 ## Build Checklist
 
 ### Configuration
-- [ ] Build configuration verified (`./verify-build-config.sh`)
+- [ ] Build configuration verified (`./DiskHog/scripts/verify-build-config.sh`)
 - [ ] Release configuration selected
 - [ ] Compiler optimizations enabled
+- [ ] Code coverage instrumentation disabled for Release (`ENABLE_CODE_COVERAGE = NO`, `CLANG_COVERAGE_MAPPING = NO`)
 - [ ] Debug assertions disabled
 - [ ] Hardened Runtime enabled
+- [ ] Release entitlements do not include `com.apple.security.get-task-allow=true`
 
 ### Code Signing
 - [ ] Code signing certificate installed
@@ -57,7 +59,8 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
   - [ ] `codesign --verify --deep --strict --verbose=2 ./DiskHog/build/Build/Products/Release/DiskHog.app`
 
 ### Application Validation
-- [ ] Application launches successfully
+- [ ] Startup smoke test passes: `./DiskHog/scripts/smoke-launch.sh`
+- [ ] Application launches successfully from `/Applications`
 - [ ] Menu bar icon appears
 - [ ] All features work as expected
 - [ ] No crashes during basic usage
@@ -142,8 +145,10 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 ### Notarization (for distribution)
 - [ ] Notary credentials are stored with `xcrun notarytool store-credentials "DiskHogNotary" ...`
 - [ ] Notary profile works: `xcrun notarytool history --keychain-profile DiskHogNotary`
+- [ ] `./DiskHog/scripts/build-and-package.sh --notarize --yes` fails before building when the notary profile is unavailable
 - [ ] Distribution package created with `./DiskHog/scripts/build-and-package.sh --notarize --yes`
 - [ ] Notarization completed successfully
+- [ ] Any failed or rejected notarization prints the Apple notary log before the script exits
 - [ ] Notarization ticket stapled to DMG: `xcrun stapler validate ./DiskHog/DiskHog-1.0.dmg`
 - [ ] Gatekeeper accepts the DMG: `spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.0.dmg`
 

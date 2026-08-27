@@ -10,7 +10,7 @@ The Release configuration includes the following optimizations:
 
 1. **Swift Optimization Level**: `-O` (Optimize for Speed)
    - Whole module optimization enabled
-   - This is configured in the project's Release build settings
+   - This is configured in the project's Release build settings and enforced by `verify-build-config.sh`
 
 2. **Debug Information**: `dwarf-with-dsym`
    - Generates dSYM files for crash symbolication
@@ -42,11 +42,12 @@ export DEVELOPMENT_TEAM="TEAMID"
 
 ### Hardened Runtime
 
-Hardened Runtime is enabled through entitlements in `DiskHog.entitlements`:
+Hardened Runtime is enabled in the app target's Release build settings and constrained through `DiskHog.entitlements`:
 - JIT compilation: Disabled
 - Unsigned executable memory: Disabled
 - DYLD environment variables: Disabled
 - Library validation: Enabled
+- Xcode base entitlement injection: Disabled for Release, so `get-task-allow` is not added to distribution builds
 
 These settings enhance security and are required for notarization.
 
@@ -58,6 +59,12 @@ Builds the application in Release configuration. Without `DEVELOPER_ID_APPLICATI
 ./DiskHog/scripts/build-release.sh
 ```
 
+#### smoke-launch.sh
+Launches the built app outside XCTest, keeps it alive briefly, and fails if the app exits during startup. Run it after `build-release.sh`:
+```bash
+./DiskHog/scripts/smoke-launch.sh
+```
+
 #### create-dmg.sh
 Creates a DMG installer package. It signs the DMG when `DEVELOPER_ID_APPLICATION` is set. Use `SKIP_DMG_SIGN=1` only for local debugging.
 ```bash
@@ -65,13 +72,13 @@ Creates a DMG installer package. It signs the DMG when `DEVELOPER_ID_APPLICATION
 ```
 
 #### notarize-and-staple.sh
-Submits a signed DMG to Apple notarization, staples the ticket, validates it, and runs Gatekeeper validation:
+Submits a signed DMG to Apple notarization, verifies the returned status is `Accepted`, staples the ticket, validates it, and runs Gatekeeper validation. If Apple rejects the submission, the script fetches and prints the notary log before exiting:
 ```bash
 ./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
 ```
 
 #### build-and-package.sh
-Runs verification, Release build, DMG packaging, and optional notarization:
+Runs verification, Release build, app startup smoke test, DMG packaging, and optional notarization. With `--notarize`, it first verifies that the Developer ID signing identity and `NOTARY_PROFILE` keychain profile are available, so missing credentials fail before the build starts. Set `SKIP_SMOKE_LAUNCH=1` only when running in an environment that cannot launch macOS apps:
 ```bash
 ./DiskHog/scripts/build-and-package.sh --yes
 ./DiskHog/scripts/build-and-package.sh --notarize --yes
@@ -94,10 +101,18 @@ Verify the stored profile:
 xcrun notarytool history --keychain-profile DiskHogNotary
 ```
 
+The full release command runs the same profile check before building. If this command fails, the DMG cannot pass Gatekeeper for public distribution.
+
 Build a local-only Release DMG:
 
 ```bash
 ./DiskHog/scripts/build-and-package.sh --yes
+```
+
+Run a local startup smoke test:
+
+```bash
+./DiskHog/scripts/smoke-launch.sh
 ```
 
 Build a distribution DMG:
@@ -160,7 +175,7 @@ Before distributing DiskHog:
 
 - [ ] All tests pass (Unit, Integration, UI)
 - [ ] Release build completes without warnings
-- [ ] Application launches successfully
+- [ ] Application launches successfully, including `./DiskHog/scripts/smoke-launch.sh`
 - [ ] All features work as expected
 - [ ] Permissions are properly requested
 - [ ] DMG is created successfully at `./DiskHog/DiskHog-1.0.dmg`
@@ -180,11 +195,15 @@ The following settings are configured in the Release build configuration:
 - `GCC_OPTIMIZATION_LEVEL = s` (Optimize for size, or use `3` for speed)
 - `ENABLE_NS_ASSERTIONS = NO`
 - `DEBUG_INFORMATION_FORMAT = dwarf-with-dsym`
+- `ENABLE_CODE_COVERAGE = NO`
+- `CLANG_COVERAGE_MAPPING = NO`
 - `MTL_ENABLE_DEBUG_INFO = NO`
 - `MTL_FAST_MATH = YES`
 
 **Target-Level Settings:**
 - `ENABLE_HARDENED_RUNTIME = YES` (Configured via entitlements)
+- `CLANG_COVERAGE_MAPPING = NO`
+- `CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO`
 - `CODE_SIGN_STYLE = Automatic` (Change to Manual for distribution)
 - `ENABLE_PREVIEWS = YES` (SwiftUI previews)
 

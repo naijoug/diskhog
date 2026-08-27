@@ -13,25 +13,33 @@ To build and package DiskHog in one command:
 This will:
 1. Verify the build configuration
 2. Build the Release version
-3. Create a DMG installer
+3. Run the app startup smoke test
+4. Create a DMG installer
 
 ## Individual Scripts
 
 ### verify-build-config.sh
-Verifies that the Xcode project is properly configured for Release builds.
+Verifies the effective Xcode Release build settings and fails when required distribution settings are missing.
 
 ```bash
 ./DiskHog/scripts/verify-build-config.sh
 ```
 
 ### build-release.sh
-Builds the application in Release configuration with optimizations enabled.
+Builds the application in Release configuration with optimizations enabled and code coverage instrumentation disabled.
 
 ```bash
 ./DiskHog/scripts/build-release.sh
 ```
 
 Output: `./DiskHog/build/Build/Products/Release/DiskHog.app`
+
+### smoke-launch.sh
+Launches the built app outside XCTest and fails if it exits during startup.
+
+```bash
+./DiskHog/scripts/smoke-launch.sh
+```
 
 ### create-dmg.sh
 Creates a DMG installer from the built application.
@@ -55,13 +63,14 @@ The Release build includes:
 
 ### Hardened Runtime
 
-Hardened Runtime is enabled with the following security features:
+Hardened Runtime is enabled in the Release target and constrained with the following security features:
 - JIT compilation disabled
 - Unsigned executable memory disabled
 - DYLD environment variables disabled
 - Library validation enabled
 
 These settings are configured in `DiskHog/DiskHog.entitlements`.
+Release builds also disable Xcode base entitlement injection so distribution signatures do not include `com.apple.security.get-task-allow=true`.
 
 ### Code Signing
 
@@ -100,6 +109,7 @@ To distribute DiskHog to other users:
    export NOTARY_PROFILE="DiskHogNotary"
    ./DiskHog/scripts/build-and-package.sh --notarize --yes
    ```
+   The packaging script validates the Developer ID identity and notary profile before building. If Apple rejects the submission, `notarize-and-staple.sh` prints the notary log before exiting.
 
 ## Testing
 
@@ -111,6 +121,7 @@ open TESTING_GUIDE.md
 
 ### Quick Test
 
+0. Run `./DiskHog/scripts/smoke-launch.sh` after `build-release.sh`
 1. Mount the DMG: `open DiskHog/DiskHog-1.0.dmg`
 2. Drag DiskHog.app to Applications
 3. Launch from Applications folder
@@ -210,6 +221,7 @@ Before distributing DiskHog:
 - [ ] All unit tests pass
 - [ ] All UI tests pass
 - [ ] Release build completes without warnings
+- [ ] `./DiskHog/scripts/smoke-launch.sh` passes
 - [ ] Application is properly code signed
 - [ ] Application is notarized (for distribution)
 - [ ] DMG is created successfully

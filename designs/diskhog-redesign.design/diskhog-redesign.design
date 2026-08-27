@@ -1,0 +1,111 @@
+{
+  "data": [
+    {
+      "id": "page-welcome",
+      "title": "引导授权",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1782484900000,
+      "canvasData": {
+        "x": -588,
+        "y": 72,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/welcome.html",
+        "interactions": [
+          {
+            "domId": "cta-enter-usage",
+            "targetPageId": "page-usage",
+            "transitionLabel": "授权后进入磁盘占用"
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-usage",
+      "title": "磁盘占用",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1782484900000,
+      "canvasData": {
+        "x": -108,
+        "y": 60,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/usage.html",
+        "interactions": [
+          {
+            "domId": "tab-stats",
+            "targetPageId": "page-trend",
+            "transitionLabel": "查看统计"
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-trend",
+      "title": "统计 · 占用趋势",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1782484900000,
+      "canvasData": {
+        "x": 384,
+        "y": 48,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/trend.html",
+        "interactions": [
+          {
+            "domId": "chart-type-pie",
+            "targetPageId": "page-distribution",
+            "transitionLabel": "切换饼图"
+          },
+          {
+            "domId": "tab-usage",
+            "targetPageId": "page-usage",
+            "hideEdge": true,
+            "transitionLabel": "返回磁盘占用"
+          }
+        ]
+      }
+    },
+    {
+      "id": "page-distribution",
+      "title": "统计 · 占用分布",
+      "type": "page",
+      "version": 1,
+      "createdAt": 1782484900000,
+      "canvasData": {
+        "x": 912,
+        "y": 48,
+        "group": 0
+      },
+      "devMetadata": {
+        "htmlSrc": "pages/distribution.html",
+        "interactions": [
+          {
+            "domId": "chart-type-line",
+            "targetPageId": "page-trend",
+            "hideEdge": true,
+            "transitionLabel": "切换折线图"
+          },
+          {
+            "domId": "tab-usage",
+            "targetPageId": "page-usage",
+            "hideEdge": true,
+            "transitionLabel": "返回磁盘占用"
+          }
+        ]
+      }
+    }
+  ],
+  "config": {
+    "autoLayout": false,
+    "deviceType": "desktop",
+    "projectName": "DiskHog 全新 UI",
+    "designLibrary": null
+  }
+}

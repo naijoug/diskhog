@@ -42,6 +42,7 @@ diskhog/
         ├── build-release.sh
         ├── build-and-package.sh
         ├── create-dmg.sh
+        ├── smoke-launch.sh
         ├── verify-build-config.sh
         └── test-permission-detection.sh
 ```
@@ -55,14 +56,14 @@ diskhog/
 - `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
 - `Services/`:
   - `PermissionManager`: Full Disk Access detection and first-launch tracking.
-  - `DiskScanService`: recursive scan engine with a short-lived in-memory cache.
+  - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, and a short-lived in-memory cache.
   - `StorageService`: JSON snapshot persistence under Application Support.
   - `ChartDataService`: line and pie chart aggregation.
-  - `SnapshotScheduler`: hourly check for daily snapshot creation and retention cleanup.
+  - `SnapshotScheduler`: hourly Full Disk Access-gated check for complete daily snapshot creation and retention cleanup.
   - `Logger`: local file and console logging.
 - `ViewModels/`:
   - `ContentViewModel`: permission gate and tab selection.
-  - `DiskUsageViewModel`: scan lifecycle, navigation, refresh, and snapshot creation.
+  - `DiskUsageViewModel`: scan lifecycle, navigation, refresh, partial-scan warnings, and complete-scan snapshot creation.
   - `StatisticsViewModel`: snapshot loading and chart state.
 - `Views/`:
   - `ContentView`: top-level shell.
@@ -74,6 +75,8 @@ diskhog/
 
 - `DiskHogTests` covers service and view-model behavior.
 - `DiskHogUITests` focuses on launch and navigation smoke tests using deterministic launch flags such as `--ui-testing`.
+- `scripts/smoke-launch.sh` provides a non-XCTest app launch smoke test for built products.
+- Scan tests cover hidden-file inclusion and partial-scan snapshot suppression.
 
 ## Documentation Map
 

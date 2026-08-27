@@ -79,6 +79,7 @@ xcodebuild test \
 ```bash
 ./DiskHog/scripts/verify-build-config.sh
 ./DiskHog/scripts/build-release.sh
+./DiskHog/scripts/smoke-launch.sh
 ./DiskHog/scripts/create-dmg.sh
 ./DiskHog/scripts/build-and-package.sh --notarize
 ./DiskHog/scripts/test-permission-detection.sh
@@ -86,10 +87,14 @@ xcodebuild test \
 
 ## Runtime Notes
 
-- Real disk scans target the current user's home directory and rely on Full Disk Access for the best results.
+- Real disk scans target top-level files and directories in the current user's home directory and rely on Full Disk Access for the best results.
+- Real scans include hidden files and directories so common disk consumers such as dot-directories and Trash data are counted.
+- Interactive scans can be canceled from the loading state without persisting a partial snapshot.
+- Partial scans surface a warning and do not write historical snapshots; charts are based on complete scan snapshots only.
 - UI tests avoid live permission prompts with `--ui-testing` and can start directly in the statistics tab with `--ui-testing-statistics`.
+- `smoke-launch.sh` runs a built app outside XCTest and catches startup crashes without relying on macOS UI automation.
 - Snapshots are persisted as JSON files in `~/Library/Application Support/DiskHog/`.
-- The menu bar app creates a daily snapshot through an idempotent `SnapshotScheduler` and trims history older than 90 days.
+- The menu bar app schedules an hourly daily-snapshot check through an idempotent `SnapshotScheduler` and trims history older than 90 days.
 
 ## Documentation Map
 

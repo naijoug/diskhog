@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>欢迎使用 DiskHog</title>
+    <style id="theme-vars">
+/* DiskHog Redesign — Apple macOS Dark
+   苹果原生深色风：暖灰炭黑分层背景 + macOS 系统蓝强调 + 系统语义状态色。
+   深色为产品默认外观，同时保留浅色定义以备切换。 */
+
+:root {
+  /* ---- Brand primary scale (macOS systemBlue) ---- */
+  --dh-primary-50:  #e8f2ff;
+  --dh-primary-100: #cfe3ff;
+  --dh-primary-200: #9ec6ff;
+  --dh-primary-300: #6aa9ff;
+  --dh-primary-400: #3d92ff;
+  --dh-primary-500: #0A84FF;   /* macOS dark systemBlue */
+  --dh-primary-600: #0a6fe0;
+  --dh-primary-700: #0959b4;
+  --dh-primary-800: #0a4789;
+  --dh-primary-900: #0b3865;
+
+  /* ---- Neutral scale (Apple warm-neutral graphite, not pure black/cool blue) ---- */
+  --dh-neutral-0:   #ffffff;
+  --dh-neutral-50:  #f5f5f7;   /* Apple light system gray 6 */
+  --dh-neutral-100: #e8e8ed;
+  --dh-neutral-200: #d2d2d7;
+  --dh-neutral-300: #aeaeb2;   /* systemGray 2 */
+  --dh-neutral-400: #8e8e93;   /* systemGray */
+  --dh-neutral-500: #636366;   /* systemGray 2 dark */
+  --dh-neutral-600: #48484a;   /* systemGray 4 dark */
+  --dh-neutral-700: #3a3a3c;   /* systemGray 5 dark */
+  --dh-neutral-800: #2c2c2e;   /* systemGray 6 dark / controlBackground */
+  --dh-neutral-900: #1e1e1e;   /* macOS dark window background */
+  --dh-neutral-950: #161617;   /* deepest canvas */
+
+  /* ---- Semantic state colors (macOS system colors, dark variants) ---- */
+  --dh-state-success: #30D158;  /* systemGreen */
+  --dh-state-warning: #FF9F0A;  /* systemOrange */
+  --dh-state-error:   #FF453A;  /* systemRed */
+  --dh-state-info:    #64D2FF;  /* systemTeal */
+
+  /* ---- Radius scale (Apple-soft, slightly rounder) ---- */
+  --dh-radius-sm: 6px;
+  --dh-radius-md: 10px;
+  --dh-radius-lg: 16px;
+  --dh-radius-full: 9999px;
+
+  /* ---- Typography (San Francisco system stack) ---- */
+  --dh-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --dh-font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "Menlo", "Roboto Mono", monospace;
+
+  /* ---- Light mode semantic surfaces (default applied to .light) ---- */
+  --dh-bg:          var(--dh-neutral-50);
+  --dh-surface:     var(--dh-neutral-0);
+  --dh-surface-2:   var(--dh-neutral-100);
+  --dh-border:      var(--dh-neutral-200);
+  --dh-border-strong: var(--dh-neutral-300);
+  --dh-text:        #1d1d1f;
+  --dh-text-muted:  var(--dh-neutral-400);
+  --dh-text-faint:  var(--dh-neutral-300);
+  --dh-primary:     var(--dh-primary-500);
+  --dh-primary-soft: rgba(10, 132, 255, 0.12);
+}
+
+/* ===== Dark mode (product default — macOS dark) ===== */
+.dark {
+  --dh-bg:          var(--dh-neutral-950);   /* #161617 deepest canvas */
+  --dh-surface:     var(--dh-neutral-900);   /* #1e1e1e window */
+  --dh-surface-2:   var(--dh-neutral-800);   /* #2c2c2e control */
+  --dh-border:      rgba(255, 255, 255, 0.10);
+  --dh-border-strong: rgba(255, 255, 255, 0.18);
+  --dh-text:        #f5f5f7;                  /* Apple near-white */
+  --dh-text-muted:  var(--dh-neutral-300);    /* #aeaeb2 */
+  --dh-text-faint:  var(--dh-neutral-500);    /* #636366 */
+  --dh-primary:     var(--dh-primary-500);    /* #0A84FF systemBlue */
+  --dh-primary-soft: rgba(10, 132, 255, 0.18);
+}
+
+/* ===== Typography helpers ===== */
+.dh-h1 { font-family: var(--dh-font-sans); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.022em; color: var(--dh-text); }
+.dh-h2 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 18px; line-height: 1.25; letter-spacing: -0.015em; color: var(--dh-text); }
+.dh-h3 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 14px; line-height: 1.3; color: var(--dh-text); }
+.dh-body { font-family: var(--dh-font-sans); font-weight: 400; font-size: 13px; line-height: 1.5; color: var(--dh-text); }
+.dh-caption { font-family: var(--dh-font-sans); font-weight: 400; font-size: 11px; line-height: 1.4; color: var(--dh-text-muted); }
+.dh-mono { font-family: var(--dh-font-mono); font-variant-numeric: tabular-nums; }
+.dh-num { font-family: var(--dh-font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--dh-primary);
+    --color-border: var(--dh-border);
+  }
+  @layer base {
+    body { background: var(--dh-surface); color: var(--dh-foreground); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased">
+    <main class="min-h-screen w-full flex items-center justify-center p-6" style="background-color: var(--dh-bg);">
+      <!-- 居中弹窗式面板：固定约 500x600，菜单栏弹窗悬浮感 -->
+      <section
+        class="w-full max-w-[500px] flex flex-col"
+        style="
+          background-color: var(--dh-surface);
+          border: 1px solid var(--dh-border);
+          border-radius: var(--dh-radius-lg);
+          box-shadow: 0 24px 60px -20px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03) inset;
+          padding: 32px 32px 28px;
+        "
+      >
+        <!-- 1. 品牌 Hero -->
+        <header class="flex flex-col items-center text-center">
+          <!-- 青色实心硬盘图标 + 圆角底衬 64px -->
+          <div
+            class="flex items-center justify-center"
+            style="
+              width: 64px; height: 64px;
+              border-radius: var(--dh-radius-lg);
+              background-color: var(--dh-primary-soft);
+              color: var(--dh-primary);
+            "
+          >
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="2.5" y="6" width="19" height="12" rx="2.5" fill="currentColor"/>
+              <circle cx="17" cy="12" r="1.6" fill="var(--dh-surface)"/>
+              <rect x="5.5" y="11.2" width="6.5" height="1.6" rx="0.8" fill="var(--dh-surface)" opacity="0.65"/>
+            </svg>
+          </div>
+          <h1 class="dh-h1 mt-4" style="text-wrap: balance; word-break: keep-all; overflow-wrap: break-word;">欢迎使用 DiskHog</h1>
+          <p class="dh-body mt-1.5 truncate w-full" style="color: var(--dh-text-muted);">Find what's hogging your disk</p>
+        </header>
+
+        <!-- 2. 分隔线 -->
+        <hr class="my-6 border-0 h-px w-full" style="background-color: var(--dh-border);" />
+
+        <!-- 3. 权限说明卡 -->
+        <div
+          class="flex items-start gap-3"
+          style="
+            background-color: var(--dh-surface-2);
+            border: 1px solid var(--dh-border);
+            border-radius: var(--dh-radius-md);
+            padding: 14px 16px;
+          "
+        >
+          <!-- 盾牌锁图标 warning 色 -->
+          <span class="shrink-0 mt-0.5" style="color: var(--dh-state-warning);" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2.5l7 2.6v5.3c0 4.7-3 8.3-7 9.6-4-1.3-7-4.9-7-9.6V5.1l7-2.6z"
+                    fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+              <rect x="9.1" y="11" width="5.8" height="4.6" rx="1" fill="currentColor"/>
+              <path d="M10.3 11v-1.3a1.7 1.7 0 0 1 3.4 0V11" fill="none" stroke="currentColor" stroke-width="1.4"/>
+            </svg>
+          </span>
+          <div class="min-w-0 flex-1">
+            <h3 class="dh-h3">需要完全磁盘访问权限</h3>
+            <p class="dh-caption mt-1" style="color: var(--dh-text-muted); line-height: 1.5;">DiskHog 需要访问您的文件系统以分析磁盘占用情况。</p>
+          </div>
+        </div>
+
+        <!-- 4. 四步骤引导 -->
+        <div class="mt-6">
+          <h2 class="dh-h3" style="color: var(--dh-text-muted);">如何授予权限：</h2>
+          <!-- 序号徽标用很淡的竖向连接线串起来，体现流程感 -->
+          <ol class="relative mt-3 flex flex-col gap-3"
+              style="--dh-step-line: var(--dh-border);">
+            <!-- 连接线：从第一个徽标中心到最后一个徽标中心 -->
+            <span class="absolute" aria-hidden="true"
+                  style="left: 13px; top: 14px; bottom: 14px; width: 1px; background-color: var(--dh-border);"></span>
+
+            <li class="relative flex items-center gap-3">
+              <span class="shrink-0 inline-flex items-center justify-center dh-num"
+                    style="width: 28px; height: 28px; border-radius: var(--dh-radius-full); background-color: var(--dh-primary-soft); color: var(--dh-primary); font-weight: 600; font-size: 13px;">1</span>
+              <p class="dh-body min-w-0 flex-1" style="color: var(--dh-text);">点击下方按钮打开系统设置</p>
+            </li>
+
+            <li class="relative flex items-center gap-3">
+              <span class="shrink-0 inline-flex items-center justify-center dh-num"
+                    style="width: 28px; height: 28px; border-radius: var(--dh-radius-full); background-color: var(--dh-primary-soft); color: var(--dh-primary); font-weight: 600; font-size: 13px;">2</span>
+              <p class="dh-body min-w-0 flex-1" style="color: var(--dh-text);">在「隐私与安全性」中选择「完全磁盘访问权限」</p>
+            </li>
+
+            <li class="relative flex items-center gap-3">
+              <span class="shrink-0 inline-flex items-center justify-center dh-num"
+                    style="width: 28px; height: 28px; border-radius: var(--dh-radius-full); background-color: var(--dh-primary-soft); color: var(--dh-primary); font-weight: 600; font-size: 13px;">3</span>
+              <p class="dh-body min-w-0 flex-1" style="color: var(--dh-text);">找到 DiskHog 并启用开关</p>
+            </li>
+
+            <li class="relative flex items-center gap-3">
+              <span class="shrink-0 inline-flex items-center justify-center dh-num"
+                    style="width: 28px; height: 28px; border-radius: var(--dh-radius-full); background-color: var(--dh-primary-soft); color: var(--dh-primary); font-weight: 600; font-size: 13px;">4</span>
+              <p class="dh-body min-w-0 flex-1" style="color: var(--dh-text);">返回此应用并点击「检查权限」</p>
+            </li>
+          </ol>
+        </div>
+
+        <!-- 5. 底部操作按钮 -->
+        <div class="mt-7 flex flex-col gap-2.5">
+          <!-- 主按钮：青色实心 large -->
+          <button
+            type="button"
+            class="dh-btn-primary inline-flex items-center justify-center gap-2 w-full"
+            style="
+              height: 44px;
+              border-radius: var(--dh-radius-md);
+              background-color: var(--dh-primary);
+              color: var(--dh-neutral-950);
+              font-family: var(--dh-font-sans);
+              font-weight: 600;
+              font-size: 14px;
+              border: none;
+              cursor: pointer;
+            "
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/>
+              <path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"
+                    stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            </svg>
+            <span class="whitespace-nowrap">打开系统设置</span>
+          </button>
+
+          <!-- 次按钮：描边幽灵按钮，点击进入磁盘占用主界面 -->
+          <button
+            type="button"
+            id="cta-enter-usage"
+            data-dom-id="cta-enter-usage"
+            class="dh-btn-ghost inline-flex items-center justify-center gap-2 w-full"
+            style="
+              height: 44px;
+              border-radius: var(--dh-radius-md);
+              background-color: transparent;
+              color: var(--dh-text);
+              border: 1px solid var(--dh-border-strong);
+              font-family: var(--dh-font-sans);
+              font-weight: 600;
+              font-size: 14px;
+              cursor: pointer;
+            "
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span class="whitespace-nowrap">检查权限</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- 局部样式：按钮交互态 + 降级动效（置于 body 内，符合 CSS-Ownership 规则） -->
+    <style>
+      .dh-btn-primary { transition: background-color 140ms cubic-bezier(.2,.8,.2,1), transform 140ms cubic-bezier(.2,.8,.2,1); }
+      .dh-btn-primary:hover { background-color: var(--dh-primary-300); }
+      .dh-btn-primary:active { transform: translateY(1px); }
+      .dh-btn-primary:focus-visible { outline: 2px solid var(--dh-primary); outline-offset: 2px; }
+
+      .dh-btn-ghost { transition: background-color 140ms cubic-bezier(.2,.8,.2,1), border-color 140ms cubic-bezier(.2,.8,.2,1); }
+      .dh-btn-ghost:hover { background-color: var(--dh-surface-2); border-color: var(--dh-text-faint); }
+      .dh-btn-ghost:active { transform: translateY(1px); }
+      .dh-btn-ghost:focus-visible { outline: 2px solid var(--dh-primary); outline-offset: 2px; }
+
+      @media (prefers-reduced-motion: reduce) {
+        .dh-btn-primary, .dh-btn-ghost { transition-duration: 0.01ms; }
+      }
+    </style>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

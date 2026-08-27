@@ -10,20 +10,24 @@ import AppKit
 
 @MainActor
 struct AppDependencies {
-    let storageService: StorageService
+    let storageService: any SnapshotStoring
     let scanService: DiskScanService
     let chartService: ChartDataService
     
-    static func makeDefault() -> AppDependencies {
-        do {
-            return AppDependencies(
-                storageService: try StorageService(),
-                scanService: DiskScanService(),
-                chartService: ChartDataService()
-            )
-        } catch {
-            fatalError("无法初始化应用依赖: \(error.localizedDescription)")
-        }
+    static func makeDefault() throws -> AppDependencies {
+        AppDependencies(
+            storageService: try StorageService(),
+            scanService: DiskScanService(),
+            chartService: ChartDataService()
+        )
+    }
+
+    static func makePreview() -> AppDependencies {
+        AppDependencies(
+            storageService: InMemoryStorageService(),
+            scanService: DiskScanService(),
+            chartService: ChartDataService()
+        )
     }
 }
 
@@ -31,46 +35,25 @@ struct AppDependencies {
 struct DiskHogApp: App {
     // MARK: - Properties
     
-    private let dependencies: AppDependencies
-    
-    /// 快照调度器
-    @StateObject private var snapshotScheduler: SnapshotScheduler
+    @StateObject private var bootstrap: AppBootstrap
     
     // MARK: - Initialization
     
     init() {
-        let dependencies = AppDependencies.makeDefault()
-        self.dependencies = dependencies
-        
-        // 初始化快照调度器
-        let scheduler = SnapshotScheduler(
-            storageService: dependencies.storageService,
-            scanService: dependencies.scanService
-        )
-        
-        _snapshotScheduler = StateObject(wrappedValue: scheduler)
-        
-        DispatchQueue.main.async {
-            scheduler.start()
-        }
-        
-        if AppEnvironment.isUITesting {
-            NSApplication.shared.setActivationPolicy(.regular)
-            let rootView = ContentView(
-                dependencies: dependencies,
-                startInStatistics: AppEnvironment.startsInStatistics
-            )
-            DispatchQueue.main.async {
-                UITestingWindowController.shared.show(rootView: rootView)
-            }
-        }
+        _bootstrap = StateObject(wrappedValue: AppBootstrap())
     }
     
     // MARK: - Body
     
     var body: some Scene {
         MenuBarExtra("DiskHog", systemImage: "externaldrive.fill") {
-            ContentView(dependencies: dependencies)
+            if let dependencies = bootstrap.dependencies {
+                ContentView(dependencies: dependencies)
+            } else {
+                StartupErrorView(
+                    message: bootstrap.startupErrorMessage ?? "应用初始化失败"
+                )
+            }
             
             Divider()
             
@@ -80,6 +63,93 @@ struct DiskHogApp: App {
             .keyboardShortcut("q")
         }
         .menuBarExtraStyle(.window)
+    }
+}
+
+@MainActor
+final class AppBootstrap: ObservableObject {
+    let dependencies: AppDependencies?
+    let startupErrorMessage: String?
+    private let snapshotScheduler: SnapshotScheduler?
+
+    init(
+        dependenciesProvider: @MainActor () throws -> AppDependencies = AppDependencies.makeDefault,
+        shouldStartScheduler: Bool = true,
+        isUITesting: Bool = AppEnvironment.isUITesting,
+        startsInStatistics: Bool = AppEnvironment.startsInStatistics
+    ) {
+        do {
+            let dependencies = try dependenciesProvider()
+            let scheduler = SnapshotScheduler(
+                storageService: dependencies.storageService,
+                scanService: dependencies.scanService
+            )
+
+            self.dependencies = dependencies
+            self.snapshotScheduler = scheduler
+            self.startupErrorMessage = nil
+
+            if shouldStartScheduler {
+                DispatchQueue.main.async {
+                    scheduler.start()
+                }
+            }
+
+            if isUITesting {
+                NSApplication.shared.setActivationPolicy(.regular)
+                let rootView = ContentView(
+                    dependencies: dependencies,
+                    startInStatistics: startsInStatistics
+                )
+                DispatchQueue.main.async {
+                    UITestingWindowController.shared.show(rootView: rootView)
+                }
+            }
+        } catch {
+            Logger.shared.error("应用初始化失败: \(error.localizedDescription)")
+            self.dependencies = nil
+            self.snapshotScheduler = nil
+            self.startupErrorMessage = error.localizedDescription
+
+            if isUITesting {
+                NSApplication.shared.setActivationPolicy(.regular)
+                let rootView = StartupErrorView(message: error.localizedDescription)
+                DispatchQueue.main.async {
+                    UITestingWindowController.shared.show(rootView: rootView)
+                }
+            }
+        }
+    }
+}
+
+private struct StartupErrorView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 40))
+                .foregroundColor(.orange)
+                .accessibilityHidden(true)
+
+            Text("DiskHog 无法启动")
+                .font(.headline)
+
+            Text(message)
+                .font(.callout)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+                .textSelection(.enabled)
+
+            Text("请检查磁盘空间和应用支持目录权限后重新打开应用。")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .frame(width: 360)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("startupErrorView")
     }
 }
 
@@ -95,6 +165,12 @@ enum AppEnvironment {
         return processInfo.arguments.contains("--ui-testing-statistics") ||
             processInfo.environment["DISKHOG_START_STATISTICS"] == "1"
     }
+
+    static var usesEmptyStatistics: Bool {
+        let processInfo = ProcessInfo.processInfo
+        return processInfo.arguments.contains("--ui-testing-empty-statistics") ||
+            processInfo.environment["DISKHOG_EMPTY_STATISTICS"] == "1"
+    }
 }
 
 @MainActor
@@ -105,12 +181,12 @@ private final class UITestingWindowController {
     
     private init() {}
     
-    func show(rootView: ContentView) {
+    func show<RootView: View>(rootView: RootView) {
         guard window == nil else {
             window?.makeKeyAndOrderFront(nil)
             return
         }
-        
+
         let window = NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 600, height: 800),
             styleMask: [.titled, .closable, .resizable],

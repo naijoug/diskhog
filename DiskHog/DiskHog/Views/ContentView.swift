@@ -16,7 +16,7 @@ struct ContentView: View {
     @MainActor
     init(startInStatistics: Bool = AppEnvironment.startsInStatistics) {
         self.init(
-            dependencies: AppDependencies.makeDefault(),
+            dependencies: AppDependencies.makePreview(),
             startInStatistics: startInStatistics
         )
     }
@@ -109,17 +109,11 @@ struct ContentView: View {
                         scanService: dependencies.scanService,
                         storageService: dependencies.storageService
                     )
-                        .accessibilityIdentifier("diskUsageTabContent")
-                        .accessibilityLabel("磁盘占用标签页")
-                        .accessibilityHint("显示文件和目录的磁盘占用情况")
                 case .statistics:
                     StatisticsView(
                         storageService: dependencies.storageService,
                         chartService: dependencies.chartService
                     )
-                        .accessibilityIdentifier("statisticsTabContent")
-                        .accessibilityLabel("统计标签页")
-                        .accessibilityHint("显示磁盘占用的历史趋势图表")
                 }
             }
         }

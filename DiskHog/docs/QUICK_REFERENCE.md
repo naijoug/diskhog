@@ -33,6 +33,7 @@ UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
 ```bash
 ./DiskHog/scripts/verify-build-config.sh
 ./DiskHog/scripts/build-release.sh
+./DiskHog/scripts/smoke-launch.sh
 ./DiskHog/scripts/create-dmg.sh
 ./DiskHog/scripts/build-and-package.sh --notarize --yes
 ./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
@@ -40,6 +41,7 @@ UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
 ```
 
 Distribution builds require `DEVELOPER_ID_APPLICATION` and a `notarytool` keychain profile. See [Build Configuration](./BUILD_CONFIGURATION.md#release-process) and [Release Distribution Pipeline](./plans/2026-04-29-release-distribution-pipeline.md).
+`build-and-package.sh --notarize` validates the Developer ID identity and notary profile before building. `verify-build-config.sh` validates effective Release build settings from Xcode and fails on required mismatches. `smoke-launch.sh` validates that a built app can launch outside XCTest.
 
 ## Core Paths
 
@@ -63,7 +65,11 @@ Distribution builds require `DEVELOPER_ID_APPLICATION` and a `notarytool` keycha
 
 ## Runtime Facts
 
-- Real scans target the current user's home directory.
+- Real scans target top-level files and directories in the current user's home directory.
 - Full Disk Access materially improves scan coverage.
+- Scans include hidden files and directories, including dot-directories.
+- Interactive scans can be canceled while the loading state is visible.
+- Partial scans show a warning and do not write historical snapshots.
+- Background snapshots are checked hourly and are saved only when Full Disk Access is available and scan coverage is complete.
 - Snapshots are written to `~/Library/Application Support/DiskHog/`.
 - Snapshot retention is 90 days.

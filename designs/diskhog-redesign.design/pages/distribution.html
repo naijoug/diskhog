@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DiskHog 统计</title>
+    <style id="theme-vars">
+/* DiskHog Redesign — Apple macOS Dark
+   苹果原生深色风：暖灰炭黑分层背景 + macOS 系统蓝强调 + 系统语义状态色。
+   深色为产品默认外观，同时保留浅色定义以备切换。 */
+
+:root {
+  /* ---- Brand primary scale (macOS systemBlue) ---- */
+  --dh-primary-50:  #e8f2ff;
+  --dh-primary-100: #cfe3ff;
+  --dh-primary-200: #9ec6ff;
+  --dh-primary-300: #6aa9ff;
+  --dh-primary-400: #3d92ff;
+  --dh-primary-500: #0A84FF;   /* macOS dark systemBlue */
+  --dh-primary-600: #0a6fe0;
+  --dh-primary-700: #0959b4;
+  --dh-primary-800: #0a4789;
+  --dh-primary-900: #0b3865;
+
+  /* ---- Neutral scale (Apple warm-neutral graphite, not pure black/cool blue) ---- */
+  --dh-neutral-0:   #ffffff;
+  --dh-neutral-50:  #f5f5f7;   /* Apple light system gray 6 */
+  --dh-neutral-100: #e8e8ed;
+  --dh-neutral-200: #d2d2d7;
+  --dh-neutral-300: #aeaeb2;   /* systemGray 2 */
+  --dh-neutral-400: #8e8e93;   /* systemGray */
+  --dh-neutral-500: #636366;   /* systemGray 2 dark */
+  --dh-neutral-600: #48484a;   /* systemGray 4 dark */
+  --dh-neutral-700: #3a3a3c;   /* systemGray 5 dark */
+  --dh-neutral-800: #2c2c2e;   /* systemGray 6 dark / controlBackground */
+  --dh-neutral-900: #1e1e1e;   /* macOS dark window background */
+  --dh-neutral-950: #161617;   /* deepest canvas */
+
+  /* ---- Semantic state colors (macOS system colors, dark variants) ---- */
+  --dh-state-success: #30D158;  /* systemGreen */
+  --dh-state-warning: #FF9F0A;  /* systemOrange */
+  --dh-state-error:   #FF453A;  /* systemRed */
+  --dh-state-info:    #64D2FF;  /* systemTeal */
+
+  /* ---- Radius scale (Apple-soft, slightly rounder) ---- */
+  --dh-radius-sm: 6px;
+  --dh-radius-md: 10px;
+  --dh-radius-lg: 16px;
+  --dh-radius-full: 9999px;
+
+  /* ---- Typography (San Francisco system stack) ---- */
+  --dh-font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Inter", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --dh-font-mono: "SF Mono", ui-monospace, "JetBrains Mono", "Menlo", "Roboto Mono", monospace;
+
+  /* ---- Light mode semantic surfaces (default applied to .light) ---- */
+  --dh-bg:          var(--dh-neutral-50);
+  --dh-surface:     var(--dh-neutral-0);
+  --dh-surface-2:   var(--dh-neutral-100);
+  --dh-border:      var(--dh-neutral-200);
+  --dh-border-strong: var(--dh-neutral-300);
+  --dh-text:        #1d1d1f;
+  --dh-text-muted:  var(--dh-neutral-400);
+  --dh-text-faint:  var(--dh-neutral-300);
+  --dh-primary:     var(--dh-primary-500);
+  --dh-primary-soft: rgba(10, 132, 255, 0.12);
+}
+
+/* ===== Dark mode (product default — macOS dark) ===== */
+.dark {
+  --dh-bg:          var(--dh-neutral-950);   /* #161617 deepest canvas */
+  --dh-surface:     var(--dh-neutral-900);   /* #1e1e1e window */
+  --dh-surface-2:   var(--dh-neutral-800);   /* #2c2c2e control */
+  --dh-border:      rgba(255, 255, 255, 0.10);
+  --dh-border-strong: rgba(255, 255, 255, 0.18);
+  --dh-text:        #f5f5f7;                  /* Apple near-white */
+  --dh-text-muted:  var(--dh-neutral-300);    /* #aeaeb2 */
+  --dh-text-faint:  var(--dh-neutral-500);    /* #636366 */
+  --dh-primary:     var(--dh-primary-500);    /* #0A84FF systemBlue */
+  --dh-primary-soft: rgba(10, 132, 255, 0.18);
+}
+
+/* ===== Typography helpers ===== */
+.dh-h1 { font-family: var(--dh-font-sans); font-weight: 700; font-size: 26px; line-height: 1.2; letter-spacing: -0.022em; color: var(--dh-text); }
+.dh-h2 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 18px; line-height: 1.25; letter-spacing: -0.015em; color: var(--dh-text); }
+.dh-h3 { font-family: var(--dh-font-sans); font-weight: 600; font-size: 14px; line-height: 1.3; color: var(--dh-text); }
+.dh-body { font-family: var(--dh-font-sans); font-weight: 400; font-size: 13px; line-height: 1.5; color: var(--dh-text); }
+.dh-caption { font-family: var(--dh-font-sans); font-weight: 400; font-size: 11px; line-height: 1.4; color: var(--dh-text-muted); }
+.dh-mono { font-family: var(--dh-font-mono); font-variant-numeric: tabular-nums; }
+.dh-num { font-family: var(--dh-font-sans); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.1/dist/index.global.js"></script>
+    <script src="https://unpkg.com/lucide@1.8.0/dist/umd/lucide.min.js"></script>
+    <style type="text/tailwindcss">
+  @theme inline {
+    --color-primary: var(--dh-primary);
+    --color-border: var(--dh-border);
+  }
+  @layer base {
+    body { background: var(--dh-surface); color: var(--dh-foreground); }
+    td, th { @apply break-words; word-break: break-all; word-break: auto-phrase; }
+    th { @apply whitespace-nowrap; }
+  }
+    </style>
+    <style>
+      .no-scrollbar::-webkit-scrollbar { display: none; }
+      .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      [data-icon] {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        -webkit-mask-size: contain;
+        mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+        mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+        mask-position: center;
+        background-color: currentColor;
+      }
+    </style>
+</head>
+<body class="min-h-screen font-sans antialiased" style="background: var(--dh-bg);">
+    <main class="min-h-screen w-full flex items-center justify-center p-6">
+      <!-- 菜单栏弹窗式窗口：居中固定 ~600x800 深色面板，悬浮在画布上 -->
+      <section
+        class="flex flex-col w-full max-w-[600px] h-[800px] max-h-[calc(100vh-48px)] overflow-hidden"
+        style="background: var(--dh-surface); border: 1px solid var(--dh-border); border-radius: var(--dh-radius-lg);"
+      >
+
+        <!-- ==================== 共享区：窗口标题栏 ==================== -->
+        <header
+          class="flex items-center gap-3 px-5 py-4 shrink-0"
+          style="border-bottom: 1px solid var(--dh-border);"
+        >
+          <!-- 青色硬盘图标（内联 SVG，主色） -->
+          <span class="inline-flex items-center justify-center shrink-0" style="color: var(--dh-primary);" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 12H2"></path>
+              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+              <line x1="6" y1="16" x2="6.01" y2="16"></line>
+              <line x1="10" y1="16" x2="10.01" y2="16"></line>
+            </svg>
+          </span>
+          <!-- 标题 + 标语 -->
+          <div class="flex-1 min-w-0">
+            <h1 class="dh-h2 truncate">DiskHog</h1>
+            <p class="dh-caption truncate" style="color: var(--dh-text-muted);">Find what's hogging your disk</p>
+          </div>
+          <!-- 右侧刷新幽灵按钮 -->
+          <button
+            type="button"
+            data-dom-id="btn-refresh"
+            class="inline-flex items-center justify-center shrink-0 w-9 h-9 rounded-lg transition-colors duration-150 hover:bg-[color:var(--dh-surface-2)] focus-visible:outline-none focus-visible:ring-2"
+            style="color: var(--dh-text-muted); --tw-ring-color: var(--dh-primary);"
+            aria-label="刷新"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8"></path>
+              <path d="M21 3v5h-5"></path>
+            </svg>
+          </button>
+        </header>
+
+        <!-- ==================== 共享区：分段 tab 栏（此处“统计”激活） ==================== -->
+        <nav class="flex items-center gap-1 px-5 py-3 shrink-0" style="border-bottom: 1px solid var(--dh-border);" aria-label="主导航">
+          <!-- 磁盘占用 tab（非激活） -->
+          <a
+            href="#"
+            id="tab-usage"
+            data-dom-id="tab-usage"
+            data-nav-key="usage"
+            class="inline-flex items-center gap-2 h-8 px-3 rounded-lg dh-body font-medium whitespace-nowrap transition-colors duration-150 hover:bg-[color:var(--dh-surface-2)]"
+            style="color: var(--dh-text-muted);"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 3v18h18"></path>
+              <path d="M7 16l4-6 3 4 4-7"></path>
+            </svg>
+            磁盘占用
+          </a>
+          <!-- 统计 tab（激活态：主色浅底 + 主色文字） -->
+          <a
+            href="#"
+            id="tab-stats"
+            data-dom-id="tab-stats"
+            data-nav-key="stats"
+            data-active="true"
+            class="inline-flex items-center gap-2 h-8 px-3 rounded-lg dh-body font-medium whitespace-nowrap transition-colors duration-150"
+            style="color: var(--dh-primary); background: var(--dh-primary-soft);"
+            aria-current="page"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="18" y1="20" x2="18" y2="10"></line>
+              <line x1="12" y1="20" x2="12" y2="4"></line>
+              <line x1="6" y1="20" x2="6" y2="14"></line>
+            </svg>
+            统计
+          </a>
+        </nav>
+
+        <!-- ==================== body 主内容区：统计骨架 ==================== -->
+        <div class="flex-1 min-h-0 overflow-y-auto no-scrollbar px-5 py-5 flex flex-col gap-5">
+
+          <!-- 1) 统计标题栏：左标题+日期副标题 / 右图表类型分段控件 -->
+          <div class="flex items-start justify-between gap-4">
+            <!-- 左侧：标题 + 日期范围副标题 -->
+            <div class="flex-1 min-w-0">
+              <h2 class="dh-h2 truncate">磁盘占用统计</h2>
+              <p class="dh-body mt-1 truncate" style="color: var(--dh-text-muted);">2025年11月1日 - 2025年11月18日</p>
+            </div>
+
+            <!-- 右侧：图表类型分段控件（segmented control） -->
+            <div
+              class="inline-flex items-center shrink-0 p-1 rounded-lg gap-1"
+              style="background: var(--dh-surface-2); border: 1px solid var(--dh-border);"
+              role="tablist"
+              aria-label="图表类型"
+            >
+              <!-- SLOT:activeChartType 本页“饼图”激活，折线图为非激活（保留 id 用于切回） -->
+              <button
+                type="button"
+                id="chart-type-line"
+                data-dom-id="chart-type-line"
+                role="tab"
+                aria-selected="false"
+                class="inline-flex items-center gap-1.5 h-7 px-3 rounded-md dh-body font-medium whitespace-nowrap transition-colors duration-150 hover:bg-[color:var(--dh-surface)]"
+                style="color: var(--dh-text-muted);"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 3v18h18"></path>
+                  <path d="M19 9l-5 5-4-4-3 3"></path>
+                </svg>
+                折线图
+              </button>
+              <button
+                type="button"
+                id="chart-type-pie"
+                data-dom-id="chart-type-pie"
+                data-active="true"
+                role="tab"
+                aria-selected="true"
+                class="inline-flex items-center gap-1.5 h-7 px-3 rounded-md dh-body font-medium whitespace-nowrap transition-colors duration-150"
+                style="color: var(--dh-primary); background: var(--dh-primary-soft);"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21.21 15.89A10 10 0 1 1 8 2.83"></path>
+                  <path d="M22 12A10 10 0 0 0 12 2v10z"></path>
+                </svg>
+                饼图
+              </button>
+              <!-- /SLOT:activeChartType -->
+            </div>
+          </div>
+
+          <!-- 2) 图表卡片框 -->
+          <div
+            class="flex flex-col gap-4 p-5 rounded-lg"
+            style="background: var(--dh-surface-2); border: 1px solid var(--dh-border);"
+          >
+            <!-- chartArea 插槽：环形分布图（标题 + 居中 donut） -->
+            <!-- SLOT:chartArea -->
+            <div class="flex flex-col gap-4">
+              <!-- 区域标题 -->
+              <h3 class="dh-h3" style="color: var(--dh-text);">磁盘占用分布</h3>
+
+              <!-- 环形图：内联 SVG donut，单色青→中性灰梯度，中央叠放总量 -->
+              <div class="relative flex items-center justify-center" style="min-height: 280px;">
+                <svg
+                  width="240" height="240" viewBox="0 0 200 200"
+                  role="img" aria-label="磁盘占用分布环形图"
+                  style="transform: rotate(-90deg);"
+                >
+                  <!-- 底环（极淡轨道） -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-border)" stroke-width="24"></circle>
+                  <!-- 扇区（按从大到小累积绘制；周长≈439.823）。
+                       dasharray="本段弧长 周长"，dashoffset=-(累积起点弧长) -->
+                  <!-- 应用程序 28.5% → 弧长 125.35 / 偏移 0 / 深青 700 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-primary-700)" stroke-width="24"
+                          stroke-dasharray="125.35 439.82" stroke-dashoffset="0"></circle>
+                  <!-- 媒体 22.1% → 弧长 97.20 / 偏移 -125.35 / 600 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-primary-600)" stroke-width="24"
+                          stroke-dasharray="97.20 439.82" stroke-dashoffset="-125.35"></circle>
+                  <!-- 开发 16.8% → 弧长 73.89 / 偏移 -222.55 / 500 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-primary-500)" stroke-width="24"
+                          stroke-dasharray="73.89 439.82" stroke-dashoffset="-222.55"></circle>
+                  <!-- 文档 12.4% → 弧长 54.54 / 偏移 -296.44 / 400 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-primary-400)" stroke-width="24"
+                          stroke-dasharray="54.54 439.82" stroke-dashoffset="-296.44"></circle>
+                  <!-- 下载 9.7% → 弧长 42.66 / 偏移 -350.98 / 300 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-primary-300)" stroke-width="24"
+                          stroke-dasharray="42.66 439.82" stroke-dashoffset="-350.98"></circle>
+                  <!-- 系统 6.3% → 弧长 27.71 / 偏移 -393.64 / 中性灰 500 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-neutral-500)" stroke-width="24"
+                          stroke-dasharray="27.71 439.82" stroke-dashoffset="-393.64"></circle>
+                  <!-- 其他 4.2% → 弧长 18.47 / 偏移 -421.35 / 中性深灰 700 -->
+                  <circle cx="100" cy="100" r="70" fill="none" stroke="var(--dh-neutral-700)" stroke-width="24"
+                          stroke-dasharray="18.47 439.82" stroke-dashoffset="-421.35"></circle>
+                </svg>
+                <!-- 环形中央叠放总量文字（不旋转） -->
+                <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                  <span class="dh-caption" style="color: var(--dh-text-muted);">已分析</span>
+                  <span class="dh-num" style="font-size: 28px; font-weight: 700; line-height: 1.1; color: var(--dh-text);">340.2 <span style="font-size: 15px; font-weight: 600; color: var(--dh-text-muted);">GB</span></span>
+                </div>
+              </div>
+            </div>
+            <!-- /SLOT:chartArea -->
+
+            <!-- chartSideInfo 插槽：分类明细列表 -->
+            <!-- SLOT:chartSideInfo -->
+            <ul class="flex flex-col" style="border-top: 1px solid var(--dh-border);">
+              <!-- 应用程序 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-primary-700);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">应用程序</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">97.0 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">28.5%</span>
+              </li>
+              <!-- 媒体 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-primary-600);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">媒体</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">75.2 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">22.1%</span>
+              </li>
+              <!-- 开发 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-primary-500);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">开发</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">57.2 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">16.8%</span>
+              </li>
+              <!-- 文档 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-primary-400);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">文档</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">42.2 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">12.4%</span>
+              </li>
+              <!-- 下载 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-primary-300);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">下载</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">33.0 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">9.7%</span>
+              </li>
+              <!-- 系统 -->
+              <li class="flex items-center gap-3 py-2.5" style="border-bottom: 1px solid var(--dh-border);">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-neutral-500);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">系统</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">21.4 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">6.3%</span>
+              </li>
+              <!-- 其他 -->
+              <li class="flex items-center gap-3 py-2.5">
+                <span class="shrink-0 rounded-sm" style="width: 11px; height: 11px; background: var(--dh-neutral-700);" aria-hidden="true"></span>
+                <span class="dh-body flex-1 min-w-0 truncate" style="color: var(--dh-text);">其他</span>
+                <span class="dh-num shrink-0 text-right" style="width: 64px; color: var(--dh-text);">14.3 GB</span>
+                <span class="dh-num shrink-0 text-right" style="width: 48px; color: var(--dh-text-muted);">4.2%</span>
+              </li>
+            </ul>
+            <!-- /SLOT:chartSideInfo -->
+          </div>
+
+          <!-- 3) 图例脚注栏：左 info+说明 / 右 calendar+快照数 -->
+          <div class="flex items-center justify-between gap-4">
+            <!-- 左侧：info 图标 + 说明文案 -->
+            <div class="flex items-center gap-2 min-w-0" style="color: var(--dh-text-muted);">
+              <svg class="shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <span class="dh-caption truncate">数据每日自动更新，最多保留 90 天历史记录</span>
+            </div>
+            <!-- 右侧：calendar 图标 + 快照数 -->
+            <div class="flex items-center gap-2 shrink-0" style="color: var(--dh-text-muted);">
+              <svg class="shrink-0" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+              <span class="dh-caption whitespace-nowrap">共 <span class="dh-num">18</span> 个快照</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== 共享区：底部状态条 ==================== -->
+        <footer
+          class="flex items-center justify-between gap-4 px-5 py-3 shrink-0"
+          style="border-top: 1px solid var(--dh-border);"
+        >
+          <!-- 左侧：状态小字 -->
+          <span class="dh-caption truncate min-w-0" style="color: var(--dh-text-muted);">已就绪 · 上次扫描 2 分钟前</span>
+          <!-- 右侧：退出 DiskHog 幽灵按钮 -->
+          <button
+            type="button"
+            data-dom-id="btn-quit"
+            class="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg dh-body font-medium whitespace-nowrap shrink-0 transition-colors duration-150 hover:bg-[color:var(--dh-surface-2)] focus-visible:outline-none focus-visible:ring-2"
+            style="color: var(--dh-text-muted); --tw-ring-color: var(--dh-primary);"
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+            退出 DiskHog
+          </button>
+        </footer>
+
+      </section>
+    </main>
+    <script>lucide.createIcons();</script>
+</body>
+</html>

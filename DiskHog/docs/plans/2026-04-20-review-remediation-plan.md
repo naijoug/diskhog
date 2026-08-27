@@ -47,33 +47,29 @@ Bring the current MVP closer to a reliable, testable macOS utility by addressing
 
 ## Residual Test Gap
 
-- `DiskHogUITests` now validates app launch, top-level test window availability, tab entry presence, and launch performance.
-- Content-area interactions inside the SwiftUI macOS test window remain unstable under the current UI runner, so several UI tests are intentionally marked `XCTSkip`.
-- Statistics behavior remains covered by unit tests in `StatisticsViewModelTests` and `ChartDataServiceTests`.
+- Closed on 2026-07-31: `DiskHogUITests` now validates launch, tab entry, disk list display, directory navigation, back navigation, refresh, statistics entry, chart type switching, empty statistics, and launch performance with no `XCTSkip` coverage gaps.
+- Service and view-model behavior remains covered by focused unit tests in `DiskUsageViewModelTests`, `StatisticsViewModelTests`, `ChartDataServiceTests`, and storage/permission test suites.
 
-## Next Step
+## Completed Follow-up
 
-- Replace part of the skipped XCUI content coverage with deterministic ViewModel-level tests for sample data loading and state reset behavior.
 - Completed on 2026-04-20:
   - `DiskUsageViewModelTests` now use a mock scan service for state-machine coverage instead of scanning the real home directory.
   - Sample-data behavior used by UI-test mode is covered in both `DiskUsageViewModelTests` and `StatisticsViewModelTests`.
   - `PermissionManagerTests` cover TCC-based detection, protected-directory fallback, and first-launch state handling.
   - `DiskUsageViewModelTests` now cover root refresh and current-path refresh behavior without relying on XCUI.
+- Completed on 2026-07-31:
+  - `ContentView` no longer applies accessibility identifiers to the entire disk usage/statistics subtrees, which lets child controls expose stable identifiers in the macOS UI runner.
+  - `DiskHogUITests` now exercises deterministic sample-data UI workflows instead of skipping content-level assertions.
+  - `DiskUsageViewModelTests` covers duplicate directory-navigation protection used by SwiftUI row tap handling.
 
-## UI Skip Replacement Matrix
+## UI Coverage Matrix
 
-| Skipped XCUI behavior | Replacement coverage | Notes |
+| Behavior | XCUI coverage | Supporting unit coverage |
 |---|---|---|
-| `testDiskUsageListDisplay` | `DiskUsageViewModelTests.testLoadSampleDataForUITests_PopulatesExpectedRootItems` | Confirms stable sample data used by UI-test mode populates root content. |
-| `testDirectoryNavigation` | `DiskUsageViewModelTests.testNavigateToItem_WithDirectory_UpdatesCurrentPath`, `testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan` | Covers directory navigation state changes without depending on accessibility hit-testing. |
-| `testNavigateBack` | `DiskUsageViewModelTests.testNavigateBack_RemovesLastPathComponent`, `testNavigateBack_WithEmptyPath_DoesNothing` | Covers back navigation semantics directly at ViewModel level. |
-| `testRefreshButton` | `DiskUsageViewModelTests.testRefreshData_AtRoot_ClearsAllCacheAndReloadsItems`, `testRefreshData_ForCurrentPath_ClearsDirectoryCacheAndReplacesItem` | Covers both root refresh and current-directory refresh behavior. |
-| `testChartTypeSwitcherExists` | `StatisticsViewModelTests.testInitialState` | Verifies statistics state defaults to `.line`; actual segmented control presence remains a view-layer gap. |
-| `testSwitchChartType` | `StatisticsViewModelTests.testSwitchChartType_ToLine_UpdatesSelectedType`, `testSwitchChartType_ToPie_UpdatesSelectedType` | Covers chart mode transitions at state level. |
-| `testEmptyStateDisplay` | `StatisticsViewModelTests.testLoadStatistics_WithNoSnapshots_ReturnsEmptyData` | Covers the no-data condition that drives the empty state. |
-| `testSwitchToStatisticsTab` | `ContentViewModelTests.testInit_WithStartInStatistics_SelectsStatisticsTab`, `testSelectTab_UpdatesSelectedTab` | Tab selection state is now directly covered without relying on macOS XCUI content-tree assertions. |
-
-## Remaining UI Wiring Risk
-
-- `ContentViewModel` now covers the state transition behind tab selection, but not the final rendered macOS accessibility tree after that state change.
-- If deeper UI confidence is required, the next clean route is snapshot or view-inspection testing for `ContentView`, rather than pushing further on brittle XCUI content-tree assertions.
+| Disk usage list display | `testDiskUsageListDisplay` | `testLoadSampleDataForUITests_PopulatesExpectedRootItems` |
+| Directory navigation | `testDirectoryNavigation` | `testNavigateToItem_WithDirectory_UpdatesCurrentPath`, `testNavigateToItem_WithSampleDirectoryChildren_NavigatesWithoutRescan`, `testNavigateToItem_WithSameDirectoryTwice_DoesNotDuplicateCurrentPath` |
+| Back navigation | `testNavigateBack` | `testNavigateBack_RemovesLastPathComponent`, `testNavigateBack_WithEmptyPath_DoesNothing` |
+| Refresh | `testRefreshButton` | `testRefreshData_AtRoot_ClearsAllCacheAndReloadsItems`, `testRefreshData_ForCurrentPath_ClearsDirectoryCacheAndReplacesItem` |
+| Statistics tab entry | `testSwitchToStatisticsTab` | `ContentViewModelTests.testInit_WithStartInStatistics_SelectsStatisticsTab`, `testSelectTab_UpdatesSelectedTab` |
+| Chart type switching | `testChartTypeSwitcherExists`, `testSwitchChartType` | `StatisticsViewModelTests.testSwitchChartType_ToLine_UpdatesSelectedType`, `testSwitchChartType_ToPie_UpdatesSelectedType` |
+| Empty statistics | `testEmptyStateDisplay` | `StatisticsViewModelTests.testLoadStatistics_WithNoSnapshots_ReturnsEmptyData` |
