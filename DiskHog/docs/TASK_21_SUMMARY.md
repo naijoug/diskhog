@@ -1,5 +1,7 @@
 # Task 21 Implementation Summary
 
+> Status: historical implementation summary (classified 2026-09-20). Paths, sandbox statements, and completion claims below record the earlier task, not current release validation. Use [Build and Packaging](./BUILD_README.md), [Build Configuration](./BUILD_CONFIGURATION.md), and the [Distribution Checklist](./DISTRIBUTION_CHECKLIST.md) for the current workflow.
+
 ## Overview
 
 Task 21 "构建和打包应用" (Build and Package Application) has been successfully implemented. This task configures the DiskHog application for Release builds with optimizations, code signing, and creates a distributable DMG installer.

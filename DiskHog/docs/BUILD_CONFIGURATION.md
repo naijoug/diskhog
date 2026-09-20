@@ -1,5 +1,7 @@
 # DiskHog Build Configuration Guide
 
+This is the maintained reference for build settings, signing credentials, and the release process. Run commands from the repository root. For local packaging and troubleshooting, see [Build and Packaging](./BUILD_README.md).
+
 ## Release Build Settings
 
 This document describes the build configuration for DiskHog's Release builds.
@@ -86,6 +88,8 @@ Runs verification, Release build, app startup smoke test, DMG packaging, and opt
 
 ### Release Process
 
+Use the distribution steps when preparing a signed, notarized release. `--yes` skips the script's continuation prompt; `--notarize` performs the Apple submission. A successful script run still needs the [clean-account checks](./DISTRIBUTION_CHECKLIST.md#clean-account-verification) before release readiness is recorded.
+
 One-time notary credential setup:
 
 ```bash
@@ -114,6 +118,8 @@ Run a local startup smoke test:
 ```bash
 ./DiskHog/scripts/smoke-launch.sh
 ```
+
+The all-in-one packaging command already runs this smoke test. Run it separately when checking an existing build. Its UI-test flag does not isolate bootstrap storage or disable the scheduler; see [Test Isolation](./TESTING_GUIDE.md#test-isolation).
 
 Build a distribution DMG:
 

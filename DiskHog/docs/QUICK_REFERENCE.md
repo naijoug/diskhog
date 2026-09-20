@@ -1,5 +1,7 @@
 # DiskHog Quick Reference
 
+Run commands from the repository root. Choose verification by change scope in the [Testing Guide](./TESTING_GUIDE.md#development-verification).
+
 ## Open And Run
 
 ```bash
@@ -16,17 +18,17 @@ xcodebuild \
 
 ## Test
 
+Run the unit-test target:
+
 ```bash
 xcodebuild test \
   -project DiskHog/DiskHog.xcodeproj \
   -scheme DiskHog \
-  -destination 'platform=macOS'
+  -destination 'platform=macOS' \
+  -only-testing:DiskHogTests
 ```
 
-UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
-
-- `--ui-testing`: bypasses live permission gating and opens a regular window.
-- `--ui-testing-statistics`: starts directly in the statistics tab.
+For a focused change, append a class to the selector, such as `-only-testing:DiskHogTests/DiskScanServiceTests`. Omitting `-only-testing` runs both unit and UI tests. See [Test Commands](./TESTING_GUIDE.md#test-commands) and [Test Isolation](./TESTING_GUIDE.md#test-isolation) for UI launch flags and current limits.
 
 ## Release Helpers
 
@@ -35,13 +37,18 @@ UI tests use deterministic launch arguments from `DiskHogUITests.swift`:
 ./DiskHog/scripts/build-release.sh
 ./DiskHog/scripts/smoke-launch.sh
 ./DiskHog/scripts/create-dmg.sh
-./DiskHog/scripts/build-and-package.sh --notarize --yes
-./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
+./DiskHog/scripts/build-and-package.sh --yes
+```
+
+These are individual helpers and an all-in-one local packaging command; running the all-in-one command includes verification, build, smoke, and DMG creation. For signing, notarization, and credentials, follow the canonical [Release Process](./BUILD_CONFIGURATION.md#release-process).
+
+## Permission Diagnostics
+
+```bash
 ./DiskHog/scripts/test-permission-detection.sh
 ```
 
-Distribution builds require `DEVELOPER_ID_APPLICATION` and a `notarytool` keychain profile. See [Build Configuration](./BUILD_CONFIGURATION.md#release-process) and [Release Distribution Pipeline](./plans/2026-04-29-release-distribution-pipeline.md).
-`build-and-package.sh --notarize` validates the Developer ID identity and notary profile before building. `verify-build-config.sh` validates effective Release build settings from Xcode and fails on required mismatches. `smoke-launch.sh` validates that a built app can launch outside XCTest.
+This checks the host process's access, not the installed app's Full Disk Access grant. Follow [Permission Detection](./PERMISSION_DETECTION.md) for real app verification.
 
 ## Core Paths
 
@@ -59,7 +66,8 @@ Distribution builds require `DEVELOPER_ID_APPLICATION` and a `notarytool` keycha
 - [Project Structure](./PROJECT_STRUCTURE.md)
 - [Testing Guide](./TESTING_GUIDE.md)
 - [Build Configuration](./BUILD_CONFIGURATION.md)
-- [Release Distribution Pipeline](./plans/2026-04-29-release-distribution-pipeline.md)
+- [Build and Packaging](./BUILD_README.md)
+- [Documentation Status](./guides/README.md#documentation-status)
 - [Permission Detection](./PERMISSION_DETECTION.md)
 - [Sandbox and Permissions](./SANDBOX_AND_PERMISSIONS.md)
 

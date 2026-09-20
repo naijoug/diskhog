@@ -1,8 +1,93 @@
 # DiskHog Testing Guide
 
+Run commands from the repository root. Use development checks for the affected behavior; the manual release procedures below apply when preparing a distribution build or changing the behavior they cover.
+
+## Development Verification
+
+| Change | Default checks | Expand when |
+|---|---|---|
+| Documentation | Local links and anchors, repository paths, command targets, `CLAUDE.md` symlink, and `git diff --check` | An affected command or implementation needs verification beyond static inspection |
+| Services or view models | Affected XCTest classes and meaningful regression cases for changed behavior | Shared interfaces or behavior affect other callers |
+| UI interaction | Debug build, affected UI tests, and visual inspection of changed states | Navigation or shared UI changes affect more screens |
+| Startup or dependency creation | `ContentViewModelTests` bootstrap cases and app startup smoke test | Changes also affect permission gating, storage, or scheduler behavior |
+| Build settings, packaging, or permissions | Relevant build/script checks and affected manual release scenarios | Preparing a public release requires the distribution checklist and clean-account validation |
+
+Fix failures caused by the requested change and rerun affected checks. Once those pass, broaden or repeat verification only for new changes, failures, or unresolved impacts. Report executed checks and outcomes separately from skipped checks or historical results.
+
+### Test Commands
+
+Focused scan-service regression tests:
+
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS' \
+  -only-testing:DiskHogTests/DiskScanServiceTests
+```
+
+Unit-test target:
+
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS' \
+  -only-testing:DiskHogTests
+```
+
+UI-test target (requires a usable macOS GUI and XCTest automation):
+
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS' \
+  -only-testing:DiskHogUITests
+```
+
+Both targets are included in the shared scheme. Run the full suite when the scope requires it:
+
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS'
+```
+
+Find the relevant cases in these existing classes:
+
+| Behavior | Test classes in `DiskHog/DiskHogTests/` |
+|---|---|
+| Scan coverage, cancellation, cache, navigation, and partial-scan handling | `DiskScanServiceTests`, `DiskUsageViewModelTests` |
+| Storage, retention, and scheduler | `StorageServiceTests` (includes scheduler cases) |
+| Chart shaping and statistics state | `ChartDataServiceTests`, `StatisticsViewModelTests` |
+| Permission detection and onboarding | `PermissionManagerTests`, `ContentViewModelTests` |
+| Bootstrap success and initialization failure | `ContentViewModelTests` (includes `testAppBootstrap_...` cases) |
+
+### Test Isolation
+
+- Storage and scan unit fixtures use explicit temporary directories; permission fixtures use a temporary home and a dedicated `UserDefaults` suite. View-model scan tests use a mock scan service. Preserve these fixture boundaries when adding cases.
+- `DiskHogTests` uses the app executable as `TEST_HOST`. Fixture isolation covers injected dependencies in individual cases, not every side effect of the host app's startup. Bootstrap unit cases explicitly inject dependencies and set `shouldStartScheduler: false`.
+- `--ui-testing` / `DISKHOG_UI_TESTING=1` opens a regular window, bypasses the presentation permission gate, and uses screen sample data. Add `--ui-testing-statistics` to start in statistics and `--ui-testing-empty-statistics` for its empty state.
+- These flags do **not** isolate the entire app process. `AppBootstrap` still defaults to `AppDependencies.makeDefault()`, creates `StorageService` under the real Application Support directory, and starts `SnapshotScheduler`. Its default first check is after one hour; with Full Disk Access it can scan and persist real data.
+- `smoke-launch.sh` uses `DISKHOG_UI_TESTING=1`, so it has the same bootstrap limits. A pass establishes that the process stayed alive for the smoke interval; it does not validate real scanning, permissions, or full UI behavior.
+- Do not delete real Application Support data as test cleanup. Full app-process isolation would require an explicit bootstrap change to storage and scheduler configuration; it is not provided by the existing UI flags.
+
+### Startup And Environment Checks
+
+Use [Quick Reference](./QUICK_REFERENCE.md#open-and-run) for a Debug build. To check a Release app's startup without XCTest automation:
+
+```bash
+./DiskHog/scripts/build-release.sh
+./DiskHog/scripts/smoke-launch.sh
+```
+
+If Xcode, GUI automation, signing credentials, or real Full Disk Access are unavailable, report the blocked check and complete independent checks that remain possible. Do not substitute a unit-test or smoke pass for a missing release verification. Signing and packaging instructions are in [Build Configuration](./BUILD_CONFIGURATION.md#release-process).
+
 ## Testing the Release Build on a Clean macOS System
 
-This guide provides instructions for testing the DiskHog application on a clean macOS system to ensure it works correctly for end users.
+The remaining sections are manual release acceptance procedures. Record observations for the actual build and machine; use the [Distribution Checklist](./DISTRIBUTION_CHECKLIST.md) to track release readiness.
 
 ## Prerequisites
 
@@ -33,11 +118,7 @@ This guide provides instructions for testing the DiskHog application on a clean 
 
 1. Open Applications folder
 2. Double-click DiskHog.app
-3. If Gatekeeper warning appears:
-   - Click "Cancel"
-   - Right-click DiskHog.app
-   - Select "Open"
-   - Click "Open" in the confirmation dialog
+3. For a notarized distribution build, record any Gatekeeper warning as a release failure and investigate signing/notarization. An override used for a local ad-hoc build does not satisfy distribution acceptance.
 
 **Expected Result:** Application launches and menu bar icon appears
 

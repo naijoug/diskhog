@@ -2,7 +2,9 @@
 
 - **Date**: 2026-04-29
 - **Author**: Claude (with @naijoug)
-- **Status**: in progress
+- **Status**: partially implemented (reviewed 2026-09-20); signing/notarization scripts are present, but a real signed release and clean-account FDA verification are not recorded.
+
+> Scope: this plan tracks the distribution work only. Its original milestone examples are retained below; use [Build Configuration](../BUILD_CONFIGURATION.md#release-process) for current commands from the repository root and [Distribution Checklist](../DISTRIBUTION_CHECKLIST.md) for observed release results.
 
 ## Goal
 

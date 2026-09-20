@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This file governs the entire repository rooted at `/Users/guojian/Workspace/naijoug/diskhog`.
+This file applies to the repository containing it and all subdirectories. Paths and commands below are relative to the repository root.
 
 ## Project Snapshot
 
@@ -11,65 +11,39 @@ This file governs the entire repository rooted at `/Users/guojian/Workspace/naij
 - Xcode project: `DiskHog/DiskHog.xcodeproj`
 - Docs root: `DiskHog/docs`
 
-The repo was reviewed against the current structure on April 20, 2026.
+## Runtime Boundaries
 
-## Architecture Map
-
-- `DiskHog/DiskHog/Models`: app data models such as `DiskItem`, `DiskSnapshot`, and chart points.
-- `DiskHog/DiskHog/Services`: permission detection, disk scanning, persistence, chart shaping, logging, and scheduled snapshots.
-- `DiskHog/DiskHog/ViewModels`: top-level state and screen-specific state for content, disk usage, and statistics.
-- `DiskHog/DiskHog/Views`: SwiftUI presentation for onboarding, disk usage browsing, and statistics.
-- `DiskHog/DiskHogTests`: unit tests for services and view models.
-- `DiskHog/DiskHogUITests`: smoke-style UI tests using deterministic launch flags.
-- `DiskHog/docs`: product, build, testing, and maintenance documentation.
-- `DiskHog/scripts`: shell helpers for verification, release builds, packaging, and permission checks.
+- `DiskHogApp` owns `AppBootstrap`, which creates shared `AppDependencies`, owns the `SnapshotScheduler`, and handles initialization failures.
+- `ContentView` owns permission gating and tab selection through `ContentViewModel`.
+- `DiskUsageListView` and `StatisticsView` own their view models and receive shared services from the app shell; persistence is exposed through `SnapshotStoring`.
+- The app scans the current user's home directory, including hidden items. Partial or canceled scans must not produce historical snapshots.
+- Preserve compatibility with existing snapshot JSON, or provide migration behavior when changing its format. History retention is currently 90 days.
+- The app uses direct distribution with Full Disk Access; UI-test sample data does not validate real permissions or filesystem coverage.
 
 ## Working Rules
 
-- Keep documentation aligned with the actual repo layout. If commands, file paths, or architecture change, update `README.md` and the relevant files in `DiskHog/docs`.
+- Complete the requested change and its relevant verification. Resolve routine implementation choices within the requested scope without requiring an intermediate review.
+- Read documentation relevant to the task using the table below. Historical specs and plans provide context; they do not authorize additional work or impose unrelated task constraints.
+- Update only documentation affected by changed commands, paths, behavior, or architecture. Update `README.md` when its overview or quick-start instructions change.
 - Keep `CLAUDE.md` as a symlink to `AGENTS.md` at the repository root.
 - Prefer adding or updating tests when changing behavior in `Services` or `ViewModels`.
-- Avoid editing `DiskHog/DiskHog.xcodeproj/project.pbxproj` manually unless the task explicitly requires project configuration changes.
-- When describing the architecture, document the current reality:
-  - `DiskHogApp` owns app bootstrap and `SnapshotScheduler`.
-  - `ContentView` owns top-level gating and tab selection through `ContentViewModel`.
-  - `DiskUsageListView` and `StatisticsView` currently create their own service-backed view models.
+- Make minimal `DiskHog/DiskHog.xcodeproj/project.pbxproj` changes when the requested work requires source registration or build configuration changes. Verify affected targets and avoid unrelated reordering.
 - Preserve Chinese copy already used in the product UI unless the task requests localization changes.
 
-## Build And Test Commands
+## Read For The Task
 
-Run commands from the repository root unless a task says otherwise.
-
-```bash
-open DiskHog/DiskHog.xcodeproj
-
-xcodebuild \
-  -project DiskHog/DiskHog.xcodeproj \
-  -scheme DiskHog \
-  -configuration Debug \
-  -destination 'platform=macOS'
-
-xcodebuild test \
-  -project DiskHog/DiskHog.xcodeproj \
-  -scheme DiskHog \
-  -destination 'platform=macOS'
-
-./DiskHog/scripts/verify-build-config.sh
-./DiskHog/scripts/build-release.sh
-./DiskHog/scripts/create-dmg.sh
-./DiskHog/scripts/test-permission-detection.sh
-```
-
-## Documentation To Keep In Sync
-
-- `README.md`: root overview, commands, and top-level architecture summary.
-- `DiskHog/docs/PROJECT_STRUCTURE.md`: canonical repo tree and navigation map.
-- `DiskHog/docs/QUICK_REFERENCE.md`: short operational commands and doc pointers.
-- `DiskHog/docs/guides/architecture.md`: current execution flow and component boundaries.
-- `DiskHog/docs/guides/onboarding.md`: first-read order and contributor workflow.
+| Task | Reference |
+|---|---|
+| Locate files or run build commands | [Project structure](DiskHog/docs/PROJECT_STRUCTURE.md), [Quick reference](DiskHog/docs/QUICK_REFERENCE.md) |
+| Change ownership, scanning, or snapshot flow | [Architecture](DiskHog/docs/guides/architecture.md) |
+| Change permission behavior | [Permission detection](DiskHog/docs/PERMISSION_DETECTION.md), [Distribution model](DiskHog/docs/SANDBOX_AND_PERMISSIONS.md) |
+| Select tests or diagnose test setup | [Testing guide](DiskHog/docs/TESTING_GUIDE.md) |
+| Prepare packaging or distribution | [Build and packaging](DiskHog/docs/BUILD_README.md), [Release process](DiskHog/docs/BUILD_CONFIGURATION.md#release-process) |
+| Set up a checkout or maintain docs | [Onboarding](DiskHog/docs/guides/onboarding.md), [Documentation status](DiskHog/docs/guides/README.md#documentation-status) |
 
 ## Verification Expectations
 
 - For documentation-only changes, verify links, paths, and command targets.
-- For code changes in the app, prefer at least the relevant `xcodebuild test` run when the environment allows it.
-- If tests are skipped or fail for environmental reasons, state that explicitly.
+- For app changes, run affected XCTest classes or targets when the environment allows it; see the testing guide for commands and when UI, startup, or release checks apply.
+- Fix failures caused by the requested change and rerun affected checks. Once they pass, broaden or repeat verification only for new changes, failures, or unresolved impacts.
+- Finish by reporting the change, verification results, and any remaining limitations. Do not present skipped, environment-blocked, or historical checks as passing.

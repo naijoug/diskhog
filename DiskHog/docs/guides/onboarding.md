@@ -35,18 +35,22 @@ The app is intentionally small:
    xcodebuild -list -project DiskHog/DiskHog.xcodeproj
    ```
 
-3. Run the test suite once:
+3. Run the unit-test target as a setup check:
 
    ```bash
    xcodebuild test \
      -project DiskHog/DiskHog.xcodeproj \
      -scheme DiskHog \
-     -destination 'platform=macOS'
+     -destination 'platform=macOS' \
+     -only-testing:DiskHogTests
    ```
 
-4. Launch the app from Xcode and grant Full Disk Access if you need to validate real scanning behavior.
+4. Run UI tests when a usable macOS GUI and XCTest automation are available; see the [Testing Guide](../TESTING_GUIDE.md#test-commands).
+5. Launch the app from Xcode and grant Full Disk Access if you need to validate real scanning behavior. Review [Test Isolation](../TESTING_GUIDE.md#test-isolation) before treating app launch as an isolated test.
 
 ## Recommended Reading Order
+
+This is an optional orientation for new contributors. For a focused task, use the [task-based documentation map](./README.md) and read the affected code.
 
 1. [Architecture Guide](./architecture.md)
 2. [Project Structure](../PROJECT_STRUCTURE.md)
@@ -61,56 +65,25 @@ That order mirrors the actual runtime flow and keeps you from reading the whole 
 
 ## Mental Model
 
-- `DiskHogApp` is the composition root.
+- `DiskHogApp` owns `AppBootstrap`, which creates shared dependencies, owns the scheduler, and records initialization errors.
 - `ContentView` decides whether the user sees onboarding or the main app.
 - `DiskUsageListView` handles real-time inspection of the file tree.
 - `StatisticsView` handles historical reporting from persisted snapshots.
-- Services are small and direct, with a lightweight shared dependency bundle created in `DiskHogApp`.
+- Services are small and direct, with shared `AppDependencies` and a `SnapshotStoring` persistence interface.
 
 If you keep that model in mind, most files are easy to place.
 
 ## Everyday Commands
 
-### Run in Xcode
-
-- Open `DiskHog/DiskHog.xcodeproj`
-- Choose the `DiskHog` scheme
-- Press Run
-
-### Command-line build
-
-```bash
-xcodebuild \
-  -project DiskHog/DiskHog.xcodeproj \
-  -scheme DiskHog \
-  -configuration Debug \
-  -destination 'platform=macOS'
-```
-
-### Command-line tests
-
-```bash
-xcodebuild test \
-  -project DiskHog/DiskHog.xcodeproj \
-  -scheme DiskHog \
-  -destination 'platform=macOS'
-```
-
-### Release helpers
-
-```bash
-./DiskHog/scripts/verify-build-config.sh
-./DiskHog/scripts/build-release.sh
-./DiskHog/scripts/smoke-launch.sh
-./DiskHog/scripts/create-dmg.sh
-```
+Use [Quick Reference](../QUICK_REFERENCE.md) for build commands, [Development Verification](../TESTING_GUIDE.md#development-verification) to select checks, and [Build and Packaging](../BUILD_README.md) for release helpers. Run commands from the repository root.
 
 ## Testing Notes
 
 - Unit tests cover the main business logic in services and view models.
 - UI tests launch with `--ui-testing` to avoid live permission prompts.
 - UI tests use deterministic sample data and cover list navigation, refresh, statistics tab switching, chart switching, empty states, and launch performance.
-- `scripts/smoke-launch.sh` validates that a built app starts and remains alive without using XCTest automation.
+- `DiskHog/scripts/smoke-launch.sh` validates that a built app starts and remains alive without using XCTest automation.
+- UI/smoke startup still uses default storage and starts the scheduler; deterministic screen data does not isolate the entire app process. Details are in [Test Isolation](../TESTING_GUIDE.md#test-isolation).
 - Scan and snapshot tests should verify hidden-file coverage, partial-scan warnings, and that incomplete scans are not persisted as historical data.
 - Manual testing still matters for:
   - Full Disk Access onboarding
@@ -143,10 +116,10 @@ xcodebuild test \
 
 ## Contributor Guardrails
 
-- Keep docs in sync with code. This repo already had drift between structure docs and actual paths; avoid reintroducing that.
+- Update docs affected by the change; unrelated pages do not need edits. Check commands from the repository root and distinguish maintained guides from historical records.
 - Prefer updating tests with behavior changes.
 - Do not assume permission-dependent features work the same in UI tests and real app runs.
-- Avoid hand-editing `project.pbxproj` unless the change genuinely needs project configuration work.
+- Make minimal `project.pbxproj` edits when the task requires source registration or build configuration changes, then verify affected targets.
 
 ## Where To Document New Knowledge
 
@@ -154,3 +127,4 @@ xcodebuild test \
 - Update `DiskHog/docs/guides/architecture.md` for runtime or ownership changes.
 - Update `DiskHog/docs/guides/onboarding.md` for setup, commands, or reading-order changes.
 - Update topic-specific docs in `DiskHog/docs/` for build, permission, testing, or distribution details.
+- Add a status and applicable scope to plans and historical records; see [Documentation Status](./README.md#documentation-status). A completed historical check is not evidence that the current checkout passes.

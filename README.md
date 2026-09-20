@@ -5,18 +5,18 @@ DiskHog is a native macOS menu bar app built with SwiftUI for answering two ques
 - What is taking up space in my home directory right now?
 - How has disk usage changed over time?
 
-The documentation in this repository was reviewed against the current codebase on April 20, 2026.
+The architecture and development instructions below were checked against the code on September 20, 2026. Documentation review does not certify a release build.
 
 ## Current Architecture
 
 DiskHog is organized as a small SwiftUI MVVM application with explicit service boundaries:
 
-- `DiskHog/DiskHogApp.swift` bootstraps the app, builds `StorageService`, `DiskScanService`, and `SnapshotScheduler`, and exposes the app through `MenuBarExtra`.
+- `DiskHog/DiskHog/DiskHogApp.swift` exposes the app through `MenuBarExtra` and owns `AppBootstrap`, which creates shared dependencies and the snapshot scheduler, or presents an initialization error.
 - `ContentViewModel` owns top-level app state such as permission gating and tab selection.
 - `DiskUsageViewModel` drives scanning, navigation, refresh, and snapshot creation for the disk usage screen.
 - `StatisticsViewModel` loads persisted snapshots and transforms them into chart-ready data through `ChartDataService`.
 - `PermissionManager`, `DiskScanService`, `StorageService`, `ChartDataService`, and `SnapshotScheduler` form the service layer.
-- `AppDependencies` keeps the app, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances.
+- `AppDependencies` keeps the scheduler, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances. Storage is accessed through `SnapshotStoring`; previews can use its in-memory implementation.
 - `DiskHogTests` covers the service and view-model layers; `DiskHogUITests` keeps a small smoke-test layer around launch and navigation.
 
 ## Repository Layout
@@ -65,25 +65,25 @@ xcodebuild \
   -destination 'platform=macOS'
 ```
 
-### Run tests
+### Run unit tests
 
 ```bash
 xcodebuild test \
   -project DiskHog/DiskHog.xcodeproj \
   -scheme DiskHog \
-  -destination 'platform=macOS'
+  -destination 'platform=macOS' \
+  -only-testing:DiskHogTests
 ```
 
-### Release and packaging helpers
+For a focused change, select its test class. See the [Testing Guide](DiskHog/docs/TESTING_GUIDE.md#development-verification) for affected-test, UI-test, and full-suite commands, plus current test isolation limits.
+
+### Release and packaging
 
 ```bash
-./DiskHog/scripts/verify-build-config.sh
-./DiskHog/scripts/build-release.sh
-./DiskHog/scripts/smoke-launch.sh
-./DiskHog/scripts/create-dmg.sh
-./DiskHog/scripts/build-and-package.sh --notarize
-./DiskHog/scripts/test-permission-detection.sh
+./DiskHog/scripts/build-and-package.sh --yes
 ```
+
+This creates a local Release DMG and includes configuration verification and a startup smoke test. Use [Build and Packaging](DiskHog/docs/BUILD_README.md) for individual helpers and the [Release Process](DiskHog/docs/BUILD_CONFIGURATION.md#release-process) for Developer ID signing and notarization.
 
 ## Runtime Notes
 
@@ -104,6 +104,7 @@ xcodebuild test \
 - [Project Structure](DiskHog/docs/PROJECT_STRUCTURE.md)
 - [Quick Reference](DiskHog/docs/QUICK_REFERENCE.md)
 - [Testing Guide](DiskHog/docs/TESTING_GUIDE.md)
+- [Build and Packaging](DiskHog/docs/BUILD_README.md)
 - [Permission Detection](DiskHog/docs/PERMISSION_DETECTION.md)
 - [Sandbox and Permissions](DiskHog/docs/SANDBOX_AND_PERMISSIONS.md)
 

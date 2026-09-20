@@ -1,6 +1,6 @@
 # DiskHog Project Structure
 
-This document reflects the repository layout reviewed on April 20, 2026.
+This navigation map was checked against the repository on September 20, 2026. Generated build products are omitted.
 
 ## Repository Tree
 
@@ -9,6 +9,9 @@ diskhog/
 ├── AGENTS.md
 ├── CLAUDE.md -> AGENTS.md
 ├── README.md
+├── .kiro/specs/diskhog/                 # Historical MVP requirements, design, and task records
+├── designs/diskhog-redesign.design/     # Visual reference selected by the UI redesign plan
+├── diskhog-redesign.design/             # Additional design export; not an app source directory
 └── DiskHog/
     ├── DiskHog.xcodeproj/              # Xcode project and shared scheme
     ├── DiskHog/                        # Application source
@@ -27,7 +30,7 @@ diskhog/
     │   ├── plans/                      # Time-stamped remediation or planning notes
     │   ├── QUICK_REFERENCE.md          # Short command and doc index
     │   ├── PROJECT_STRUCTURE.md        # This file
-    │   ├── TESTING_GUIDE.md            # Manual and release validation
+    │   ├── TESTING_GUIDE.md            # Scoped development checks and manual release validation
     │   ├── BUILD_README.md             # Build workflow details
     │   ├── BUILD_CONFIGURATION.md      # Release configuration notes
     │   ├── PERMISSION_DETECTION.md     # Full Disk Access detection notes
@@ -37,11 +40,12 @@ diskhog/
     │   ├── CHANGELOG.md                # Project changes
     │   ├── OPTIMIZATION_SUMMARY.md     # Optimization history
     │   ├── TASK_21_SUMMARY.md          # Historical task summary
-    │   └── .project-setup.md           # Local setup notes
+    │   └── .project-setup.md           # Historical setup notes
     └── scripts/                        # Build and verification helpers
         ├── build-release.sh
         ├── build-and-package.sh
         ├── create-dmg.sh
+        ├── notarize-and-staple.sh
         ├── smoke-launch.sh
         ├── verify-build-config.sh
         └── test-permission-detection.sh
@@ -51,16 +55,16 @@ diskhog/
 
 ### `DiskHog/DiskHog`
 
-- `DiskHogApp.swift`: bootstraps storage, scanning, and the background snapshot scheduler; exposes the UI via `MenuBarExtra`.
-- `DiskHogApp.swift` also defines the lightweight `AppDependencies` bundle used to share services across the app shell and top-level screens.
+- `DiskHogApp.swift`: exposes the UI via `MenuBarExtra` and owns `AppBootstrap` as a state object.
+- The same file defines `AppBootstrap` (dependency creation, scheduler ownership, initialization failure state, and UI-test window setup), `AppDependencies` (shared services), and `StartupErrorView`.
 - `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
 - `Services/`:
   - `PermissionManager`: Full Disk Access detection and first-launch tracking.
   - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, and a short-lived in-memory cache.
-  - `StorageService`: JSON snapshot persistence under Application Support.
+  - `StorageService.swift`: defines `SnapshotStoring`, JSON-backed `StorageService`, and `InMemoryStorageService` for previews and injected dependencies.
   - `ChartDataService`: line and pie chart aggregation.
   - `SnapshotScheduler`: hourly Full Disk Access-gated check for complete daily snapshot creation and retention cleanup.
-  - `Logger`: local file and console logging.
+  - `Logger`: console output through `print`; it does not write or rotate log files.
 - `ViewModels/`:
   - `ContentViewModel`: permission gate and tab selection.
   - `DiskUsageViewModel`: scan lifecycle, navigation, refresh, partial-scan warnings, and complete-scan snapshot creation.
@@ -75,7 +79,8 @@ diskhog/
 
 - `DiskHogTests` covers service and view-model behavior.
 - `DiskHogUITests` focuses on launch and navigation smoke tests using deterministic launch flags such as `--ui-testing`.
-- `scripts/smoke-launch.sh` provides a non-XCTest app launch smoke test for built products.
+- `DiskHog/scripts/smoke-launch.sh` provides a non-XCTest app launch smoke test for built products.
+- UI/sample-data flags do not isolate bootstrap storage or disable the scheduler; see [Test Isolation](./TESTING_GUIDE.md#test-isolation).
 - Scan tests cover hidden-file inclusion and partial-scan snapshot suppression.
 
 ## Documentation Map

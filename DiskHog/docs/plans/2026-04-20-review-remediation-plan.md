@@ -1,5 +1,7 @@
 # 2026-04-20 DiskHog Review Remediation Plan
 
+> Status: historical remediation record (reviewed 2026-09-20). Follow-up dates and results below are retained as recorded, not rerun for this review. The remaining release work is tracked in the [distribution plan](./2026-04-29-release-distribution-pipeline.md); current verification commands are in the [Testing Guide](../TESTING_GUIDE.md). This plan is not a checklist for unrelated tasks.
+
 ## Goal
 
 Bring the current MVP closer to a reliable, testable macOS utility by addressing the five review findings around permissions, scan responsiveness, UI tests, storage isolation, and assets.

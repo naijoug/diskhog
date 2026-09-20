@@ -1,5 +1,7 @@
 # DiskHog 实现任务列表
 
+> 状态：历史实现记录（2026-09-20 核对）。勾选项记录当时的进展，不代表当前 checkout 已通过验证。当前验证入口见[测试指南](../../../DiskHog/docs/TESTING_GUIDE.md)，本列表不作为无关任务的执行清单。
+
 - [x] 1. 创建 Xcode 项目和基础结构
   - 创建新的 macOS App 项目，使用 SwiftUI 和 Swift 语言
   - 配置项目为菜单栏应用（MenuBarExtra）

@@ -34,15 +34,17 @@ DiskHog 当前按直接发行的 macOS 工具设计，依赖用户授予 **完�
 
 ## 使用测试脚本
 
-可直接运行：
+从仓库根目录运行：
 
 ```bash
-./scripts/test-permission-detection.sh
+./DiskHog/scripts/test-permission-detection.sh
 ```
 
 脚本会检查：
 - `TCC.db` 是否可读
 - 典型受保护目录是否可访问
+
+脚本检查的是运行它的终端或宿主进程的访问条件，不能据此认定 `DiskHog.app` 已获授权。应用的实际权限仍需在真实运行时验证，参见[分发模型与权限](./SANDBOX_AND_PERMISSIONS.md)。
 
 ## 常见问题
 
@@ -74,9 +76,10 @@ DiskHog 当前按直接发行的 macOS 工具设计，依赖用户授予 **完�
 
 ## 代码位置
 
-- 权限检测：`DiskHog/Services/PermissionManager.swift`
-- 首次引导：`DiskHog/Views/WelcomeView.swift`
-- 权限状态切换：`DiskHog/Views/ContentView.swift`
+- 权限检测：[PermissionManager.swift](../DiskHog/Services/PermissionManager.swift)
+- 首次引导：[WelcomeView.swift](../DiskHog/Views/WelcomeView.swift)
+- 权限状态：[ContentViewModel.swift](../DiskHog/ViewModels/ContentViewModel.swift)
+- 应用激活时刷新权限：[ContentView.swift](../DiskHog/Views/ContentView.swift)
 
 ## 参考资料
 

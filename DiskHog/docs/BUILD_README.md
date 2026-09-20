@@ -1,13 +1,13 @@
 # DiskHog Build and Packaging
 
-This directory contains scripts and documentation for building and packaging DiskHog for distribution.
+Use this guide for local packaging and troubleshooting. Run commands from the repository root. Signing and notarization are documented in the canonical [Release Process](./BUILD_CONFIGURATION.md#release-process).
 
 ## Quick Start
 
 To build and package DiskHog in one command:
 
 ```bash
-./DiskHog/scripts/build-and-package.sh
+./DiskHog/scripts/build-and-package.sh --yes
 ```
 
 This will:
@@ -52,84 +52,18 @@ Output: `./DiskHog/DiskHog-1.0.dmg`
 
 ## Build Configuration
 
-### Compiler Optimizations
+Use [Build Configuration](./BUILD_CONFIGURATION.md) for compiler settings, Hardened Runtime, Developer ID signing, and notarization credentials. The app entitlement file is [DiskHog.entitlements](../DiskHog/DiskHog.entitlements).
 
-The Release build includes:
-- **Swift Optimization**: `-O` (whole module optimization)
-- **Dead Code Elimination**: Enabled
-- **Function Inlining**: Enabled
-- **Debug Assertions**: Disabled
-- **Debug Info**: dSYM files generated for crash reports
+Without `DEVELOPER_ID_APPLICATION`, the scripts build with ad-hoc signing for local validation. For a public distribution build, follow the [Release Process](./BUILD_CONFIGURATION.md#release-process), then record the actual results in the [Distribution Checklist](./DISTRIBUTION_CHECKLIST.md).
 
-### Hardened Runtime
-
-Hardened Runtime is enabled in the Release target and constrained with the following security features:
-- JIT compilation disabled
-- Unsigned executable memory disabled
-- DYLD environment variables disabled
-- Library validation enabled
-
-These settings are configured in `DiskHog/DiskHog.entitlements`.
-Release builds also disable Xcode base entitlement injection so distribution signatures do not include `com.apple.security.get-task-allow=true`.
-
-### Code Signing
-
-#### For Local Testing
-When `DEVELOPER_ID_APPLICATION` is not set, the build scripts use ad-hoc signing (`CODE_SIGN_IDENTITY="-"`), which allows:
-- Running on your development machine
-- Testing functionality
-- Creating DMG installers
-
-**Note**: Ad-hoc signed apps cannot be distributed to other users.
-
-#### For Distribution
-To distribute DiskHog to other users:
-
-1. **Get a Developer ID Certificate**
-   - Enroll in the Apple Developer Program
-   - Create a Developer ID Application certificate
-   - Install it in your Keychain
-
-2. **Set signing environment variables**
-   ```bash
-   export DEVELOPER_ID_APPLICATION="Developer ID Application: Your Name (TEAM_ID)"
-   export DEVELOPMENT_TEAM="TEAM_ID"
-   ```
-
-3. **Store notarization credentials once**
-   ```bash
-   xcrun notarytool store-credentials "DiskHogNotary" \
-       --apple-id "your@email.com" \
-       --team-id "TEAM_ID" \
-       --password "app-specific-password"
-   ```
-
-4. **Build, sign, notarize, and staple**
-   ```bash
-   export NOTARY_PROFILE="DiskHogNotary"
-   ./DiskHog/scripts/build-and-package.sh --notarize --yes
-   ```
-   The packaging script validates the Developer ID identity and notary profile before building. If Apple rejects the submission, `notarize-and-staple.sh` prints the notary log before exiting.
+`--yes` skips the packaging script's interactive continuation prompt. `--notarize` additionally submits the artifact to Apple and requires signing credentials; use it when the task includes notarization.
 
 ## Testing
 
-After building, test the application using the comprehensive testing guide:
-
-```bash
-open TESTING_GUIDE.md
-```
-
-### Quick Test
-
-0. Run `./DiskHog/scripts/smoke-launch.sh` after `build-release.sh`
-1. Mount the DMG: `open DiskHog/DiskHog-1.0.dmg`
-2. Drag DiskHog.app to Applications
-3. Launch from Applications folder
-4. Verify basic functionality
-
-### Full Test
-
-Follow all tests in `TESTING_GUIDE.md` on a clean macOS system.
+- For code changes, select checks using [Development Verification](./TESTING_GUIDE.md#development-verification).
+- After `build-release.sh`, run `./DiskHog/scripts/smoke-launch.sh`; the all-in-one packaging command already includes this check.
+- UI/smoke mode does not isolate bootstrap storage or disable the scheduler. See [Test Isolation](./TESTING_GUIDE.md#test-isolation).
+- Before distribution, follow [Manual Release Testing](./TESTING_GUIDE.md#testing-the-release-build-on-a-clean-macos-system) on a clean macOS account and record build, machine, date, and results.
 
 ## Build Requirements
 
@@ -176,7 +110,7 @@ DiskHog/
 **Error: "hdiutil: create failed"**
 - Check available disk space
 - Ensure you have write permissions
-- Try removing old build artifacts: `rm -rf build DiskHog-*.dmg`
+- Try removing old build artifacts: `rm -rf DiskHog/build` (generated build output only)
 
 **Error: "Resource busy"**
 - A previous DMG may still be mounted
@@ -210,25 +144,9 @@ xcodebuild clean -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -configurati
 
 ## Documentation
 
-- **BUILD_CONFIGURATION.md**: Detailed build configuration reference
-- **TESTING_GUIDE.md**: Comprehensive testing procedures
-- **BUILD_README.md**: This file
-
-## Distribution Checklist
-
-Before distributing DiskHog:
-
-- [ ] All unit tests pass
-- [ ] All UI tests pass
-- [ ] Release build completes without warnings
-- [ ] `./DiskHog/scripts/smoke-launch.sh` passes
-- [ ] Application is properly code signed
-- [ ] Application is notarized (for distribution)
-- [ ] DMG is created successfully
-- [ ] Full testing completed on clean system
-- [ ] Version number updated in Info.plist
-- [ ] Release notes prepared
-- [ ] Documentation updated
+- [Build Configuration](./BUILD_CONFIGURATION.md): canonical build settings and release process.
+- [Testing Guide](./TESTING_GUIDE.md): scoped development checks and manual release procedures.
+- [Distribution Checklist](./DISTRIBUTION_CHECKLIST.md): signing, notarization, clean-account checks, and release evidence.
 
 ## Support
 

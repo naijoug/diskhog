@@ -248,6 +248,6 @@ _______________________________________________
 
 ## References
 
-- BUILD_CONFIGURATION.md - Build configuration details
-- TESTING_GUIDE.md - Comprehensive testing procedures
-- BUILD_README.md - Build process documentation
+- [Build Configuration](./BUILD_CONFIGURATION.md#release-process) - Build settings, signing, and notarization process
+- [Testing Guide](./TESTING_GUIDE.md) - Scoped development checks and manual release procedures
+- [Build and Packaging](./BUILD_README.md) - Local packaging and troubleshooting

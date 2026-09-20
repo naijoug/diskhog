@@ -1,5 +1,7 @@
 # DiskHog 全新 UI 实施计划
 
+> 状态：待实施提案（2026-09-20 核对）。当前源码尚未引入本计划的设计常量层和容量总览组件。文案逐字保留、阶段顺序和提交建议仅适用于实施这次 UI 重设计。现行架构见[架构指南](../guides/architecture.md)。
+
 > 将 `designs/diskhog-redesign.design/` 中的全新 UI 设计（苹果 macOS 深色风）落地到现有 SwiftUI 项目的工程实施方案。
 >
 > 设计稿位置：`designs/diskhog-redesign.design/`（4 个页面 + 配色定义 `colors_and_type.css`）

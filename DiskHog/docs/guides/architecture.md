@@ -1,6 +1,6 @@
 # DiskHog Architecture Guide
 
-This guide documents the current application architecture as implemented on April 20, 2026.
+This guide describes the implementation checked on September 20, 2026. Source paths in the module map are relative to `DiskHog/DiskHog/`.
 
 ## System Overview
 
@@ -18,10 +18,11 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 ### App Shell
 
 - `DiskHogApp.swift`
-  - creates shared `AppDependencies`
-  - creates and starts `SnapshotScheduler`
-  - renders `ContentView` inside `MenuBarExtra`
-  - reuses the same dependencies in UI-test window mode
+  - `DiskHogApp` owns `AppBootstrap` through `@StateObject` and renders the menu bar scene
+  - `AppBootstrap` creates shared `AppDependencies`, owns and starts `SnapshotScheduler`, and records initialization errors
+  - `AppDependencies` shares scan and chart services plus storage through `SnapshotStoring`; `makeDefault()` uses JSON storage and `makePreview()` uses in-memory storage
+  - initialization failure renders `StartupErrorView` instead of silently substituting preview storage
+  - UI-test mode opens a regular window with the same dependencies; it does not replace bootstrap storage or disable the scheduler
 
 ### Presentation
 
@@ -66,7 +67,9 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - uses a five-minute in-memory cache shared by the app shell and disk-usage screen
   - stops deep recursion at `maxDepth` and computes directory totals when needed
 - `StorageService`
+  - implements `SnapshotStoring`, alongside `InMemoryStorageService` in the same source file
   - persists snapshots as JSON files in Application Support
+  - accepts an explicit storage directory for test fixtures
   - loads all snapshots and sorts by date descending
   - deletes snapshots older than 90 days
 - `ChartDataService`
@@ -76,16 +79,19 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - checks hourly whether today's snapshot already exists
   - creates a snapshot by scanning top-level home-directory files and folders
   - requires Full Disk Access and skips saving if scan coverage is incomplete
+- `Logger`
+  - prints messages to the console; debug output is conditional on the Debug build
+  - does not write log files; `cleanOldLogs()` currently only emits a debug message
 
 ## End-To-End Flows
 
 ### 1. App Launch And Permission Gate
 
-1. `DiskHogApp` initializes storage, scanning, and scheduler dependencies.
-2. `ContentView` appears and asks `ContentViewModel` to refresh permission state.
-3. `PermissionManager` decides whether Full Disk Access is available.
-4. If permission is missing and this is effectively first launch, `WelcomeView` is shown.
-5. Once permission is granted, the main shell exposes the disk usage and statistics tabs.
+1. `DiskHogApp` creates `AppBootstrap`, which initializes shared dependencies and schedules the scheduler's start on the main queue.
+2. If dependency creation throws, bootstrap records the error and the scene displays `StartupErrorView`; no scheduler is started.
+3. With valid dependencies, `ContentView` appears and asks `ContentViewModel` to refresh permission state.
+4. `PermissionManager` checks Full Disk Access. Missing permission shows `WelcomeView`, including on subsequent launches; UI-test mode bypasses this gate.
+5. Once permission is granted, the main shell exposes the disk usage and statistics tabs. App activation triggers another permission check.
 
 ### 2. Disk Usage Scan Flow
 
@@ -116,7 +122,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 
 ### 5. Background Snapshot Flow
 
-1. `SnapshotScheduler.start()` schedules an hourly check.
+1. `SnapshotScheduler.start()` schedules an hourly check. Its default `createImmediately` is false, so normal bootstrap does not immediately create a background snapshot.
 2. The scheduler first verifies Full Disk Access, then checks whether a snapshot for the current day already exists.
 3. If not, it scans top-level files and directories with a shallower depth than the interactive screen.
 4. Complete scan results are saved and old snapshots are trimmed; partial or empty scans are discarded.
@@ -136,7 +142,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 - Permission checks, scanning, storage, chart shaping, and scheduling live in separate services.
 - UI state is kept out of the service layer.
 - Unit tests target the service and view-model layers directly.
-- UI tests launch with deterministic sample data and cover content-level disk usage and statistics workflows without live filesystem scans.
+- UI tests use sample data for the disk usage and statistics screens. Bootstrap still creates default storage and starts the scheduler, so the entire process is not isolated from real app state; see [Test Isolation](../TESTING_GUIDE.md#test-isolation).
 
 ### Important Current Constraints
 
