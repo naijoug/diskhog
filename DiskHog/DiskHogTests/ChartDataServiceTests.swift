@@ -99,6 +99,11 @@ final class ChartDataServiceTests: XCTestCase {
     }
     
     // MARK: - 测试分类聚合
+
+    func testPreparePieChartData_WithZeroSizeItems_ReturnsNoSectors() {
+        let item = createTestDiskItem(name: "empty.txt", path: "/Users/test/empty.txt", size: 0)
+        XCTAssertTrue(sut.preparePieChartData(from: createTestSnapshot(topItems: [item])).isEmpty)
+    }
     
     func testAggregateByCategory_WithMixedItems_GroupsCorrectly() {
         // Given: 不同类型的磁盘项
@@ -148,7 +153,28 @@ final class ChartDataServiceTests: XCTestCase {
     }
     
     // MARK: - 测试文件分类
-    
+
+    func testCategorization_TopLevelDirectoriesMatchTheirCategories() {
+        let cases: [(String, String)] = [
+            ("Applications", "应用程序"), ("Documents", "文档"), ("Downloads", "下载"),
+            ("Pictures", "媒体"), ("Movies", "媒体"), ("Music", "媒体"),
+            ("Developer", "开发"), (".git", "开发"), ("Library/Caches", "开发"),
+            ("Library", "系统"), ("Documents-old", "其他")
+        ]
+        for (path, category) in cases {
+            let item = DiskItem(
+                name: path, path: URL(fileURLWithPath: "/Users/test/\(path)"),
+                size: 100, isDirectory: true, lastModified: Date()
+            )
+            XCTAssertEqual(sut.aggregateByCategory(items: [item]), [category: 100], path)
+        }
+    }
+
+    func testCategorization_FileNamedAfterCategoryDoesNotActAsDirectory() {
+        let item = createTestDiskItem(name: "Downloads", path: "/Users/test/Downloads", size: 100)
+        XCTAssertEqual(sut.aggregateByCategory(items: [item]), ["其他": 100])
+    }
+
     func testCategorization_ApplicationFiles() {
         // Given: 应用程序文件
         let appItem = createTestDiskItem(name: "Safari.app", path: "/Applications/Safari.app", size: 1000)

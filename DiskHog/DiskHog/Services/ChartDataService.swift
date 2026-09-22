@@ -80,7 +80,7 @@ class ChartDataService {
     /// - Parameter snapshot: 磁盘快照
     /// - Returns: 饼图数据点数组
     func preparePieChartData(from snapshot: DiskSnapshot) -> [ChartDataPoint] {
-        let categoryData = aggregateByCategory(items: snapshot.topItems)
+        let categoryData = aggregateByCategory(items: snapshot.topItems).filter { $0.value > 0 }
         
         return categoryData.map { category, size in
             ChartDataPoint(
@@ -112,23 +112,24 @@ class ChartDataService {
     /// - Parameter item: 磁盘项
     /// - Returns: 文件分类
     private func categorizeItem(_ item: DiskItem) -> FileCategory {
-        let path = item.path.path
-        let pathLower = path.lowercased()
+        let components = item.path.standardizedFileURL.pathComponents.map { $0.lowercased() }
+        let directories = item.isDirectory ? components : Array(components.dropLast())
+        let directoryNames = Set(directories)
         let pathExtension = item.path.pathExtension.lowercased()
         
         // 应用程序
-        if pathLower.contains("/applications/") || pathExtension == "app" {
+        if directoryNames.contains("applications") || pathExtension == "app" {
             return .applications
         }
         
         // 下载
-        if pathLower.contains("/downloads/") {
+        if directoryNames.contains("downloads") {
             return .downloads
         }
         
         // 文档
         let documentExtensions = ["pdf", "doc", "docx", "txt", "rtf", "pages", "numbers", "keynote", "xls", "xlsx", "ppt", "pptx"]
-        if pathLower.contains("/documents/") || documentExtensions.contains(pathExtension) {
+        if directoryNames.contains("documents") || documentExtensions.contains(pathExtension) {
             return .documents
         }
         
@@ -141,28 +142,28 @@ class ChartDataService {
             // 音频
             "mp3", "wav", "aac", "flac", "m4a", "ogg", "wma"
         ]
-        if pathLower.contains("/pictures/") || 
-           pathLower.contains("/movies/") || 
-           pathLower.contains("/music/") ||
+        if !directoryNames.isDisjoint(with: ["pictures", "movies", "music"]) ||
            mediaExtensions.contains(pathExtension) {
             return .media
         }
         
         // 开发相关
         let developmentExtensions = ["swift", "py", "js", "ts", "java", "cpp", "c", "h", "m", "go", "rs", "rb", "php"]
-        let developmentPaths = [
-            "/developer/", "/xcode/", "/.git/", "/node_modules/", 
-            "/build/", "/deriveddata/", "/.gradle/", "/.maven/",
-            "/library/caches/", "/library/developer/"
+        let developmentDirectories = [
+            "developer", "xcode", ".git", "node_modules",
+            "build", "deriveddata", ".gradle", ".maven"
         ]
+        let isLibraryCache = zip(directories, directories.dropFirst()).contains {
+            $0 == "library" && $1 == "caches"
+        }
         if developmentExtensions.contains(pathExtension) || 
-           developmentPaths.contains(where: { pathLower.contains($0) }) {
+           !directoryNames.isDisjoint(with: developmentDirectories) || isLibraryCache {
             return .development
         }
         
         // 系统文件
-        let systemPaths = ["/system/", "/library/", "/private/", "/usr/", "/bin/", "/sbin/"]
-        if systemPaths.contains(where: { pathLower.hasPrefix($0) || pathLower.contains($0) }) {
+        let systemDirectories = ["system", "library", "private", "usr", "bin", "sbin"]
+        if !directoryNames.isDisjoint(with: systemDirectories) {
             return .system
         }
         

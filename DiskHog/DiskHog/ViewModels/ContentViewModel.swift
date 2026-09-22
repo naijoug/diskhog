@@ -15,7 +15,7 @@ final class ContentViewModel: ObservableObject {
     }
     
     @Published var hasPermission = false
-    @Published var showWelcome = false
+    @Published var showWelcome = true
     @Published var selectedTab: AppTab
     
     private let permissionManager: any PermissionManaging

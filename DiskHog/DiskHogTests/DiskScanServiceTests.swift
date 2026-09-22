@@ -140,6 +140,21 @@ final class DiskScanServiceTests: XCTestCase {
 
     // MARK: - 测试大小计算
 
+    func testScanReport_WhenFileDisappears_KeepsAccessibleSiblingsAndMarksPartial() async throws {
+        let vanished = testDirectory.appendingPathComponent("vanishing.bin")
+        try Data(repeating: 0, count: 64).write(to: vanished)
+        try Data(repeating: 0, count: 32).write(to: testDirectory.appendingPathComponent("kept.bin"))
+        sut = DiskScanService(fileManagerFactory: { RemovingMetadataFileManager(target: vanished) })
+
+        let report = try await sut.scanDirectoryWithReport(at: testDirectory, useCache: false)
+
+        XCTAssertFalse(report.isComplete)
+        XCTAssertEqual(report.item.size, 32)
+        XCTAssertEqual(report.item.children?.map(\.name), ["kept.bin"])
+        XCTAssertEqual(report.skippedPaths.count, 1)
+        XCTAssertEqual(URL(fileURLWithPath: try XCTUnwrap(report.skippedPaths.first)).lastPathComponent, "vanishing.bin")
+    }
+
     func testCalculateDirectorySize_WithMultipleFiles_ReturnsCorrectTotal() throws {
         // Given: 包含多个文件的目录
         let testDir = testDirectory.appendingPathComponent("SizeTest")
@@ -196,7 +211,128 @@ final class DiskScanServiceTests: XCTestCase {
         XCTAssertEqual(size, 1000)
     }
 
+    func testScanDirectory_CreatesAndUsesFileManagerOffMainThread() async throws {
+        try Data(repeating: 0, count: 128).write(to: testDirectory.appendingPathComponent("file"))
+        sut = DiskScanService(fileManagerFactory: { BackgroundScanFileManager() })
+
+        let report = try await sut.scanDirectoryWithReport(at: testDirectory, useCache: false)
+
+        XCTAssertTrue(report.isComplete)
+        XCTAssertEqual(report.item.size, 128)
+        XCTAssertEqual(report.item.children?.count, 1)
+    }
+
     // MARK: - 测试缓存机制
+
+    func testLargeHiddenDirectoryTree_ReportsExactTotalsAtBothDisplayDepths() async throws {
+        let payload = Data(repeating: 0x41, count: 128)
+        for directoryIndex in 0..<20 {
+            let directory = testDirectory.appendingPathComponent(".cache-\(directoryIndex)", isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for fileIndex in 0..<250 {
+                try payload.write(to: directory.appendingPathComponent("file-\(fileIndex)"))
+            }
+        }
+
+        for depth in [0, 5] {
+            let started = ProcessInfo.processInfo.systemUptime
+            let report = try await sut.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            XCTAssertTrue(report.isComplete)
+            XCTAssertEqual(report.item.size, 5_000 * 128)
+            if depth == 5 {
+                XCTAssertEqual(report.item.children?.count, 20)
+                XCTAssertEqual(report.item.children?.reduce(0) { $0 + ($1.children?.count ?? 0) }, 5_000)
+            } else {
+                XCTAssertNil(report.item.children)
+            }
+            print("5,000-file scan at display depth \(depth): \(String(format: "%.3f", elapsed)) seconds")
+        }
+    }
+
+    func testScanReport_RecordsUnreadableDirectoriesAtEveryDepth() async throws {
+        let denied = testDirectory.appendingPathComponent("nested/denied", isDirectory: true)
+        try FileManager.default.createDirectory(at: denied, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 100).write(to: denied.appendingPathComponent("secret"))
+        try Data(repeating: 0, count: 50).write(to: testDirectory.appendingPathComponent("visible"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: denied.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: denied.path) }
+        XCTAssertThrowsError(try FileManager.default.contentsOfDirectory(atPath: denied.path))
+
+        for depth in [0, 1, 5] {
+            let report = try await sut.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            XCTAssertFalse(report.isComplete, "Unreadable directory at display depth \(depth)")
+            XCTAssertTrue(report.skippedPaths.contains {
+                URL(fileURLWithPath: $0).resolvingSymlinksInPath() == denied.resolvingSymlinksInPath()
+            })
+            XCTAssertEqual(report.item.size, 50)
+        }
+    }
+
+    func testScanReport_RetriesPartialResultAfterPermissionsChange() async throws {
+        let denied = testDirectory.appendingPathComponent("denied", isDirectory: true)
+        try FileManager.default.createDirectory(at: denied, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 100).write(to: denied.appendingPathComponent("file"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: denied.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: denied.path) }
+        let partial = try await sut.scanDirectoryWithReport(at: testDirectory)
+        XCTAssertFalse(partial.isComplete)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: denied.path)
+        let complete = try await sut.scanDirectoryWithReport(at: testDirectory)
+        XCTAssertTrue(complete.isComplete)
+        XCTAssertEqual(complete.item.size, 100)
+    }
+
+    func testScanCache_RespectsRequestedDisplayDepth() async throws {
+        let nested = testDirectory.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 100).write(to: nested.appendingPathComponent("file"))
+        let shallow = try await sut.scanDirectory(at: testDirectory, maxDepth: 0)
+        XCTAssertNil(shallow.children)
+
+        let deep = try await sut.scanDirectory(at: testDirectory, maxDepth: 5)
+        XCTAssertEqual(deep.children?.first?.children?.first?.name, "file")
+        XCTAssertEqual(deep.size, shallow.size)
+
+        sut.clearCache(for: testDirectory)
+        try Data(repeating: 0, count: 200).write(to: nested.appendingPathComponent("file"))
+        for depth in [0, 5] {
+            let updated = try await sut.scanDirectory(at: testDirectory, maxDepth: depth)
+            XCTAssertEqual(updated.size, 200)
+        }
+    }
+
+    func testCancelledScan_DoesNotReturnCachedResult() async throws {
+        _ = try await sut.scanDirectory(at: testDirectory)
+        let task = Task { try await sut.scanDirectory(at: testDirectory) }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("Cancelled scans must not succeed through the cache")
+        } catch is CancellationError {
+            // Expected.
+        }
+    }
+
+    func testScanDirectory_CountsSymbolicLinksWithoutFollowingTargetsAtEveryDepth() async throws {
+        let nested = testDirectory.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 100).write(to: nested.appendingPathComponent("file"))
+        let link = testDirectory.appendingPathComponent("link")
+        let brokenLink = testDirectory.appendingPathComponent("broken")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "nested")
+        try FileManager.default.createSymbolicLink(atPath: brokenLink.path, withDestinationPath: "missing")
+        for depth in [0, 1, 5] {
+            let report = try await sut.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            XCTAssertTrue(report.isComplete)
+            XCTAssertEqual(report.item.size, 100 + Int64("nested".utf8.count + "missing".utf8.count))
+        }
+        let report = try await sut.scanDirectoryWithReport(at: brokenLink)
+        XCTAssertTrue(report.isComplete)
+        XCTAssertFalse(report.item.isDirectory)
+        XCTAssertEqual(report.item.size, Int64("missing".utf8.count))
+    }
 
     func testScanDirectory_WithCache_ReusesResult() async throws {
         // Given: 一个已扫描的目录
@@ -238,5 +374,31 @@ final class DiskScanServiceTests: XCTestCase {
 
         // Then: 结果应该不同
         XCTAssertNotEqual(result1.size, result2.size)
+    }
+}
+
+private final class RemovingMetadataFileManager: FileManager {
+    private let target: URL
+
+    init(target: URL) {
+        self.target = target.resolvingSymlinksInPath()
+        super.init()
+    }
+
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        if URL(fileURLWithPath: path).resolvingSymlinksInPath() == target {
+            try FileManager.default.removeItem(at: target)
+        }
+        return try super.attributesOfItem(atPath: path)
+    }
+}
+
+private final class BackgroundScanFileManager: FileManager {
+    private let createdOnMainThread = Thread.isMainThread
+
+    override func attributesOfItem(atPath path: String) throws -> [FileAttributeKey: Any] {
+        XCTAssertFalse(createdOnMainThread, "The scan must create its file manager in the background task")
+        XCTAssertFalse(Thread.isMainThread, "Recursive scanning must not block the main thread")
+        return try super.attributesOfItem(atPath: path)
     }
 }

@@ -50,6 +50,8 @@ Creates a DMG installer from the built application.
 
 Output: `./DiskHog/DiskHog-1.0.dmg`
 
+Packaging uses a unique temporary mount point and configures that exact folder, so an already-mounted DiskHog image or a path containing spaces does not redirect packaging to another volume. The exit trap attempts to unmount its own temporary image on failure.
+
 ## Build Configuration
 
 Use [Build Configuration](./BUILD_CONFIGURATION.md) for compiler settings, Hardened Runtime, Developer ID signing, and notarization credentials. The app entitlement file is [DiskHog.entitlements](../DiskHog/DiskHog.entitlements).
@@ -62,7 +64,7 @@ Without `DEVELOPER_ID_APPLICATION`, the scripts build with ad-hoc signing for lo
 
 - For code changes, select checks using [Development Verification](./TESTING_GUIDE.md#development-verification).
 - After `build-release.sh`, run `./DiskHog/scripts/smoke-launch.sh`; the all-in-one packaging command already includes this check.
-- UI/smoke mode does not isolate bootstrap storage or disable the scheduler. See [Test Isolation](./TESTING_GUIDE.md#test-isolation).
+- UI/smoke mode uses in-memory storage and disables the scheduler. It does not validate production storage or Full Disk Access. See [Test Isolation](./TESTING_GUIDE.md#test-isolation).
 - Before distribution, follow [Manual Release Testing](./TESTING_GUIDE.md#testing-the-release-build-on-a-clean-macos-system) on a clean macOS account and record build, machine, date, and results.
 
 ## Build Requirements

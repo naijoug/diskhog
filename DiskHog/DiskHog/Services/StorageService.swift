@@ -99,8 +99,12 @@ class StorageService: SnapshotStoring {
     /// - Returns: 快照数组，按日期降序排列
     /// - Throws: 如果加载失败则抛出错误
     func loadSnapshots() throws -> [DiskSnapshot] {
+        try loadSnapshotFiles().map(\.snapshot)
+    }
+
+    private func loadSnapshotFiles() throws -> [(url: URL, snapshot: DiskSnapshot)] {
         Logger.shared.info("加载快照")
-        var snapshots: [DiskSnapshot] = []
+        var snapshots: [(url: URL, snapshot: DiskSnapshot)] = []
         
         do {
             let fileURLs = try fileManager.contentsOfDirectory(
@@ -117,18 +121,25 @@ class StorageService: SnapshotStoring {
                 do {
                     let data = try Data(contentsOf: fileURL)
                     let snapshot = try decoder.decode(DiskSnapshot.self, from: data)
-                    snapshots.append(snapshot)
+                    snapshots.append((fileURL, snapshot))
                 } catch let error as DecodingError {
                     Logger.shared.warning("无法解析快照文件 \(fileURL.lastPathComponent): \(error.localizedDescription)")
                 } catch {
                     Logger.shared.warning("无法加载快照文件 \(fileURL.lastPathComponent): \(error.localizedDescription)")
                 }
             }
+
+            guard jsonFiles.isEmpty || !snapshots.isEmpty else {
+                throw DiskHogError.storageError(reason: "无法读取已有历史快照，请检查快照文件及目录权限。")
+            }
             
             // 按日期降序排列
-            snapshots.sort { $0.date > $1.date }
+            snapshots.sort { $0.snapshot.date > $1.snapshot.date }
             Logger.shared.info("成功加载 \(snapshots.count) 个快照")
             
+        } catch let error as DiskHogError {
+            Logger.shared.error("加载快照失败: \(error.localizedDescription)")
+            throw error
         } catch {
             Logger.shared.error("加载快照失败: \(error.localizedDescription)")
             throw DiskHogError.storageError(reason: error.localizedDescription)
@@ -152,13 +163,13 @@ class StorageService: SnapshotStoring {
         Logger.shared.info("删除 \(days) 天前的旧快照")
         
         do {
-            let snapshots = try loadSnapshots()
+            let snapshots = try loadSnapshotFiles()
             var deletedCount = 0
             
-            for snapshot in snapshots {
-                if snapshot.date < cutoffDate {
-                    let fileName = generateFileName(for: snapshot.date)
-                    let fileURL = appSupportDirectory.appendingPathComponent(fileName)
+            for record in snapshots {
+                if record.snapshot.date < cutoffDate {
+                    let fileURL = record.url
+                    let fileName = fileURL.lastPathComponent
                     
                     do {
                         try fileManager.removeItem(at: fileURL)
@@ -166,11 +177,15 @@ class StorageService: SnapshotStoring {
                         Logger.shared.debug("删除旧快照: \(fileName)")
                     } catch {
                         Logger.shared.warning("无法删除快照文件 \(fileName): \(error.localizedDescription)")
+                        throw error
                     }
                 }
             }
             
             Logger.shared.info("删除了 \(deletedCount) 个旧快照")
+        } catch let error as DiskHogError {
+            Logger.shared.error("删除旧快照失败: \(error.localizedDescription)")
+            throw error
         } catch {
             Logger.shared.error("删除旧快照失败: \(error.localizedDescription)")
             throw DiskHogError.storageError(reason: error.localizedDescription)
@@ -198,7 +213,12 @@ class StorageService: SnapshotStoring {
     
     /// 创建应用支持目录（如果不存在）
     private func createDirectoryIfNeeded() throws {
-        if !fileManager.fileExists(atPath: appSupportDirectory.path) {
+        var isDirectory: ObjCBool = false
+        if fileManager.fileExists(atPath: appSupportDirectory.path, isDirectory: &isDirectory) {
+            guard isDirectory.boolValue else {
+                throw DiskHogError.storageError(reason: "应用支持路径不是目录：\(appSupportDirectory.path)")
+            }
+        } else {
             do {
                 try fileManager.createDirectory(
                     at: appSupportDirectory,

@@ -119,7 +119,7 @@ Run a local startup smoke test:
 ./DiskHog/scripts/smoke-launch.sh
 ```
 
-The all-in-one packaging command already runs this smoke test. Run it separately when checking an existing build. Its UI-test flag does not isolate bootstrap storage or disable the scheduler; see [Test Isolation](./TESTING_GUIDE.md#test-isolation).
+The all-in-one packaging command already runs this smoke test. Run it separately when checking an existing build. Its UI-test flag selects in-memory storage and disables the scheduler; production storage and Full Disk Access need separate validation. See [Test Isolation](./TESTING_GUIDE.md#test-isolation).
 
 Build a distribution DMG:
 

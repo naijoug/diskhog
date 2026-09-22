@@ -73,6 +73,7 @@ struct ContentView: View {
                 
                 Spacer()
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("appHeader")
             .padding()
             .background(Color(nsColor: .controlBackgroundColor))
@@ -117,7 +118,7 @@ struct ContentView: View {
                 }
             }
         }
-        .frame(width: 600, height: 800)
+        .frame(width: 600, height: min(800, max(400, (NSScreen.main?.visibleFrame.height ?? 900) - 100)))
     }
 }
 

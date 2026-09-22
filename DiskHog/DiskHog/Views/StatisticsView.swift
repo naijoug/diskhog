@@ -62,7 +62,7 @@ struct StatisticsView: View {
                 }
             }
         }
-        .frame(width: 600, height: 800)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("错误", isPresented: .constant(viewModel.errorMessage != nil && !viewModel.isLoading)) {
             Button("确定") {
                 viewModel.errorMessage = nil
@@ -214,6 +214,12 @@ struct StatisticsView: View {
                     )
                     .foregroundStyle(.blue)
                     .interpolationMethod(.catmullRom)
+
+                    PointMark(
+                        x: .value("日期", dataPoint.date),
+                        y: .value("已使用空间", Double(dataPoint.usedSpace))
+                    )
+                    .foregroundStyle(.blue)
                     
                     AreaMark(
                         x: .value("日期", dataPoint.date),
@@ -283,6 +289,9 @@ struct StatisticsView: View {
                         .foregroundStyle(by: .value("类别", dataPoint.category ?? "未知"))
                         .cornerRadius(4)
                     }
+                    .chartForegroundStyleScale { (category: String) in
+                        colorForCategory(category)
+                    }
                     .frame(height: 300)
                     .padding()
                     .accessibilityLabel("磁盘占用分布饼图")
@@ -321,6 +330,7 @@ struct StatisticsView: View {
                             .accessibilityValue("占用 \(formatBytes(dataPoint.usedSpace))，\(percentageText(for: dataPoint))")
                         }
                     }
+                    .accessibilityElement(children: .contain)
                     .padding()
                     .background(Color.gray.opacity(0.05))
                     .cornerRadius(12)

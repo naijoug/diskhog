@@ -83,7 +83,7 @@ struct DiskUsageListView: View {
                 }
             }
         }
-        .frame(width: 600, height: 800)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .alert("错误", isPresented: .constant(viewModel.errorMessage != nil && !viewModel.isLoading)) {
             Button("确定") {
                 viewModel.errorMessage = nil
@@ -108,6 +108,9 @@ struct DiskUsageListView: View {
                 }
             }
         }
+        .onDisappear {
+            viewModel.cancelScan()
+        }
     }
 
     // MARK: - View Components
@@ -123,6 +126,7 @@ struct DiskUsageListView: View {
                     Label("返回", systemImage: "chevron.left")
                 }
                 .buttonStyle(.bordered)
+                .disabled(viewModel.isLoading)
                 .accessibilityIdentifier("backButton")
                 .accessibilityLabel("返回上级目录")
                 .accessibilityHint("返回到上一级目录")
