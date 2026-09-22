@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import Combine
 @testable import DiskHog
 
 @MainActor
@@ -19,6 +20,15 @@ final class DiskUsageViewModelTests: XCTestCase {
         var scanDelayNanos: UInt64 = 0
         var clearedAllCache = false
         var clearedURLs: [URL] = []
+        var onScanStarted: (() -> Void)?
+        var suspendScan = false
+        var scanCalls = 0
+        private var scanContinuation: CheckedContinuation<Void, Never>?
+
+        func resumeScan() {
+            scanContinuation?.resume()
+            scanContinuation = nil
+        }
 
         func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem {
             if scanDelayNanos > 0 {
@@ -38,6 +48,13 @@ final class DiskUsageViewModelTests: XCTestCase {
         }
 
         func scanDirectoryWithReport(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskScanReport {
+            scanCalls += 1
+            if suspendScan {
+                await withCheckedContinuation { continuation in
+                    scanContinuation = continuation
+                    onScanStarted?()
+                }
+            }
             if scanDelayNanos > 0 {
                 try? await Task.sleep(nanoseconds: scanDelayNanos)
             }
@@ -199,6 +216,25 @@ final class DiskUsageViewModelTests: XCTestCase {
         XCTAssertNil(sut.warningMessage)
     }
 
+    func testStartScan_WithStorageFailure_KeepsScanResultsAndReportsWarningThenRecovers() async throws {
+        let url = URL(fileURLWithPath: "/tmp/Documents")
+        mockScanService.topLevelItems = [url]
+        mockScanService.scannedItems[url] = .success(
+            DiskItem(name: "Documents", path: url, size: 100, isDirectory: true, children: [], lastModified: Date())
+        )
+        try FileManager.default.removeItem(at: testDirectory)
+
+        await sut.startScan()
+        XCTAssertEqual(sut.rootItems.first?.size, 100)
+        XCTAssertNil(sut.errorMessage)
+        XCTAssertTrue(sut.warningMessage?.contains("无法保存历史快照") ?? false)
+
+        try FileManager.default.createDirectory(at: testDirectory, withIntermediateDirectories: true)
+        await sut.refreshData()
+        XCTAssertNil(sut.warningMessage)
+        XCTAssertEqual(try mockStorageService.loadSnapshots().count, 1)
+    }
+
     func testStartScan_IncludesTopLevelFiles() async throws {
         // Given
         let documentsURL = URL(fileURLWithPath: "/tmp/Documents")
@@ -281,6 +317,89 @@ final class DiskUsageViewModelTests: XCTestCase {
     }
 
     // MARK: - 测试导航功能
+
+    func testCancelScan_DuringRootRefresh_PreservesPreviousResultsAndSkipsSnapshot() async throws {
+        let item = makeSuspendedScanItem()
+        sut.rootItems = [item]
+        let started = expectation(description: "Root refresh started")
+        mockScanService.onScanStarted = { started.fulfill() }
+        let task = Task { await sut.refreshData() }
+        await fulfillment(of: [started], timeout: 2)
+
+        sut.cancelScan()
+        mockScanService.resumeScan()
+        await task.value
+
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertEqual(sut.warningMessage, "扫描已取消")
+        XCTAssertEqual(sut.rootItems.first?.id, item.id)
+        XCTAssertTrue(try mockStorageService.loadSnapshots().isEmpty)
+    }
+
+    func testCancelScan_DuringDirectoryRefresh_PreservesCurrentDirectory() async {
+        let item = makeSuspendedScanItem()
+        sut.currentPath = [item]
+        let started = expectation(description: "Directory refresh started")
+        mockScanService.onScanStarted = { started.fulfill() }
+        let task = Task { await sut.refreshData() }
+        await fulfillment(of: [started], timeout: 2)
+
+        sut.cancelScan()
+        mockScanService.resumeScan()
+        await task.value
+
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertEqual(sut.warningMessage, "扫描已取消")
+        XCTAssertEqual(sut.currentPath.first?.id, item.id)
+    }
+
+    func testCancelScan_DuringNavigation_DoesNotPushDirectoryOrStartDuplicateScan() async {
+        let item = makeSuspendedScanItem()
+        let started = expectation(description: "Navigation started")
+        mockScanService.onScanStarted = { started.fulfill() }
+        sut.navigateToItem(item)
+        sut.navigateToItem(item)
+        await fulfillment(of: [started], timeout: 2)
+        XCTAssertEqual(mockScanService.scanCalls, 1)
+
+        let finished = expectation(description: "Navigation stopped")
+        let subscription = sut.$isLoading.filter { !$0 }.first().sink { _ in finished.fulfill() }
+        defer { subscription.cancel() }
+        sut.cancelScan()
+        mockScanService.resumeScan()
+        await fulfillment(of: [finished], timeout: 2)
+
+        XCTAssertTrue(sut.currentPath.isEmpty)
+        XCTAssertEqual(sut.warningMessage, "扫描已取消")
+    }
+
+    func testCancelParentTask_PropagatesToScanAndSkipsSnapshot() async throws {
+        _ = makeSuspendedScanItem()
+        let started = expectation(description: "Scan started")
+        mockScanService.onScanStarted = { started.fulfill() }
+        let task = Task { await sut.startScan() }
+        await fulfillment(of: [started], timeout: 2)
+
+        task.cancel()
+        mockScanService.resumeScan()
+        await task.value
+
+        XCTAssertFalse(sut.isLoading)
+        XCTAssertTrue(sut.rootItems.isEmpty)
+        XCTAssertEqual(sut.warningMessage, "扫描已取消")
+        XCTAssertTrue(try mockStorageService.loadSnapshots().isEmpty)
+    }
+
+    private func makeSuspendedScanItem() -> DiskItem {
+        let url = URL(fileURLWithPath: "/tmp/Documents")
+        let oldItem = DiskItem(name: "Documents", path: url, size: 100, isDirectory: true, lastModified: Date())
+        let newItem = DiskItem(name: "Documents", path: url, size: 200, isDirectory: true, children: [], lastModified: Date())
+        mockScanService.topLevelItems = [url]
+        mockScanService.scannedReports[url] = .success(DiskScanReport(item: newItem))
+        // Return even after cancellation to exercise the publication boundary.
+        mockScanService.suspendScan = true
+        return oldItem
+    }
 
     func testNavigateToItem_WithDirectory_UpdatesCurrentPath() {
         // Given: 一个目录项
@@ -466,5 +585,59 @@ final class DiskUsageViewModelTests: XCTestCase {
         XCTAssertEqual(mockScanService.clearedURLs, [documentsURL])
         XCTAssertEqual(sut.currentPath.first?.size, 5000)
         XCTAssertEqual(sut.currentPath.first?.children?.first?.name, "archive.zip")
+    }
+
+    func testRefreshData_UpdatesAncestorsAndSurvivesBackNavigation() async {
+        let rootURL = URL(fileURLWithPath: "/tmp/Documents")
+        let nestedURL = rootURL.appendingPathComponent("nested")
+        let stale = DiskItem(name: "nested", path: nestedURL, size: 100, isDirectory: true, children: [], lastModified: Date())
+        let root = DiskItem(name: "Documents", path: rootURL, size: 150, isDirectory: true, children: [stale], lastModified: Date())
+        let fresh = DiskItem(name: "nested", path: nestedURL, size: 300, isDirectory: true, children: [], lastModified: Date())
+        sut.rootItems = [root]
+        sut.currentPath = [root, stale]
+        mockScanService.scannedItems[nestedURL] = .success(fresh)
+
+        await sut.refreshData()
+        sut.navigateBack()
+        XCTAssertEqual(sut.currentPath.last?.size, 350)
+        XCTAssertEqual(sut.currentPath.last?.children?.first?.size, 300)
+        sut.navigateBack()
+        XCTAssertEqual(sut.rootItems.first?.size, 350)
+        sut.navigateToItem(sut.rootItems[0])
+        XCTAssertEqual(sut.currentPath.last?.children?.first?.id, fresh.id)
+    }
+
+    func testRealScan_RecoveryFromUnreadableHiddenDirectoryPersistsCompleteSnapshot() async throws {
+        let fileManager = FileManager.default
+        let home = testDirectory.appendingPathComponent("home", isDirectory: true)
+        let hidden = home.appendingPathComponent(".cache/one/two/three/four/five/denied", isDirectory: true)
+        try fileManager.createDirectory(at: hidden, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 64).write(to: hidden.appendingPathComponent("payload"))
+        try Data(repeating: 0, count: 32).write(to: home.appendingPathComponent("visible.bin"))
+        try fileManager.createSymbolicLink(atPath: home.appendingPathComponent("broken").path, withDestinationPath: "missing")
+        try fileManager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: hidden.path)
+        defer { try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hidden.path) }
+        sut = DiskUsageViewModel(scanService: DiskScanService(homeDirectory: home), storageService: mockStorageService)
+
+        await sut.startScan()
+        XCTAssertNil(sut.errorMessage)
+        XCTAssertNotNil(sut.warningMessage)
+        XCTAssertTrue(try mockStorageService.loadSnapshots().isEmpty)
+
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: hidden.path)
+        await sut.refreshData()
+        XCTAssertNil(sut.errorMessage)
+        XCTAssertNil(sut.warningMessage)
+        XCTAssertEqual(sut.rootItems.map(\.name), [".cache", "visible.bin", "broken"])
+        XCTAssertEqual(sut.rootItems.reduce(0) { $0 + $1.size }, 103)
+
+        let reloadedStorage = try StorageService(appSupportDirectory: testDirectory)
+        let snapshots = try reloadedStorage.loadSnapshots()
+        XCTAssertEqual(snapshots.count, 1)
+        XCTAssertEqual(snapshots.first?.topItems.map(\.size), [64, 32, 7])
+        let statistics = StatisticsViewModel(storageService: reloadedStorage, chartService: ChartDataService())
+        await statistics.loadStatistics()
+        XCTAssertEqual(statistics.lineChartData.count, 1)
+        XCTAssertEqual(statistics.pieChartData.reduce(0) { $0 + $1.usedSpace }, 103)
     }
 }

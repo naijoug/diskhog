@@ -56,6 +56,16 @@ final class ContentViewModelTests: XCTestCase {
         
         XCTAssertEqual(sut.selectedTab, .statistics)
     }
+
+    func testInitialState_KeepsPermissionGateClosedUntilAccessIsChecked() {
+        XCTAssertTrue(sut.showWelcome && !sut.hasPermission)
+
+        permissionManager.hasFullDiskAccessValue = true
+        sut.refreshPermissionStatus()
+
+        XCTAssertFalse(sut.showWelcome && !sut.hasPermission)
+        XCTAssertTrue(sut.hasPermission)
+    }
     
     func testRefreshPermissionStatus_InUITesting_DisablesWelcomeAndGrantsPermission() {
         sut = ContentViewModel(
@@ -141,6 +151,21 @@ final class ContentViewModelTests: XCTestCase {
         )
 
         XCTAssertNotNil(bootstrap.dependencies)
+        XCTAssertNil(bootstrap.startupErrorMessage)
+    }
+
+    func testAppBootstrap_UnitTestHostUsesIsolatedStorageWithoutScheduler() {
+        XCTAssertTrue(AppEnvironment.isUnitTesting)
+        let bootstrap = AppBootstrap(isUITesting: false)
+        XCTAssertTrue(bootstrap.dependencies?.storageService is InMemoryStorageService)
+        XCTAssertNil(bootstrap.snapshotScheduler)
+        XCTAssertNil(bootstrap.startupErrorMessage)
+    }
+
+    func testAppBootstrap_UITestingUsesIsolatedStorageWithoutScheduler() {
+        let bootstrap = AppBootstrap(isUITesting: true, isUnitTesting: false)
+        XCTAssertTrue(bootstrap.dependencies?.storageService is InMemoryStorageService)
+        XCTAssertNil(bootstrap.snapshotScheduler)
         XCTAssertNil(bootstrap.startupErrorMessage)
     }
 }

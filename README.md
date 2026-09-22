@@ -16,7 +16,7 @@ DiskHog is organized as a small SwiftUI MVVM application with explicit service b
 - `DiskUsageViewModel` drives scanning, navigation, refresh, and snapshot creation for the disk usage screen.
 - `StatisticsViewModel` loads persisted snapshots and transforms them into chart-ready data through `ChartDataService`.
 - `PermissionManager`, `DiskScanService`, `StorageService`, `ChartDataService`, and `SnapshotScheduler` form the service layer.
-- `AppDependencies` keeps the scheduler, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances. Storage is accessed through `SnapshotStoring`; previews can use its in-memory implementation.
+- `AppDependencies` keeps the scheduler, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances. Storage is accessed through `SnapshotStoring`; previews and test startup use its in-memory implementation, and test startup disables the scheduler.
 - `DiskHogTests` covers the service and view-model layers; `DiskHogUITests` keeps a small smoke-test layer around launch and navigation.
 
 ## Repository Layout
@@ -89,12 +89,12 @@ This creates a local Release DMG and includes configuration verification and a s
 
 - Real disk scans target top-level files and directories in the current user's home directory and rely on Full Disk Access for the best results.
 - Real scans include hidden files and directories so common disk consumers such as dot-directories and Trash data are counted.
-- Interactive scans can be canceled from the loading state without persisting a partial snapshot.
+- Initial scans, refresh, and directory drill-down can be canceled from the loading state without persisting a partial snapshot.
 - Partial scans surface a warning and do not write historical snapshots; charts are based on complete scan snapshots only.
 - UI tests avoid live permission prompts with `--ui-testing` and can start directly in the statistics tab with `--ui-testing-statistics`.
 - `smoke-launch.sh` runs a built app outside XCTest and catches startup crashes without relying on macOS UI automation.
-- Snapshots are persisted as JSON files in `~/Library/Application Support/DiskHog/`.
-- The menu bar app schedules an hourly daily-snapshot check through an idempotent `SnapshotScheduler` and trims history older than 90 days.
+- Snapshots are persisted as compact top-level summaries in JSON under `~/Library/Application Support/DiskHog/`. Existing snapshots remain readable, and save failures are shown in the disk-usage screen.
+- The menu bar app schedules an hourly daily-snapshot check, cancels background work when the scheduler stops, avoids overlapping checks, and trims history older than 90 days.
 
 ## Documentation Map
 

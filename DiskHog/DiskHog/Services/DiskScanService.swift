@@ -51,6 +51,20 @@ struct DiskScanReport {
 /// 磁盘扫描服务，负责扫描文件系统并计算磁盘占用
 @MainActor
 class DiskScanService: ObservableObject, DiskScanning {
+    private let homeDirectory: URL
+    private let fileManager: FileManager
+    private let fileManagerFactory: @Sendable () -> FileManager
+
+    /// 工厂每次调用都应返回新实例，避免主 actor 与并发扫描共享文件管理器。
+    init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileManagerFactory: @escaping @Sendable () -> FileManager = { FileManager() }
+    ) {
+        self.homeDirectory = homeDirectory
+        self.fileManager = fileManagerFactory()
+        self.fileManagerFactory = fileManagerFactory
+    }
+
     /// 扫描进度（0.0 到 1.0）
     @Published var scanProgress: Double = 0.0
 
@@ -69,6 +83,7 @@ class DiskScanService: ObservableObject, DiskScanning {
     private struct CachedScanResult {
         let report: DiskScanReport
         let timestamp: Date
+        let maxDepth: Int
 
         /// 检查缓存是否仍然有效
         func isValid(validityDuration: TimeInterval) -> Bool {
@@ -93,10 +108,13 @@ class DiskScanService: ObservableObject, DiskScanning {
     ///   - useCache: 是否使用缓存（默认 true）
     /// - Returns: 包含目录结构、大小和跳过路径的扫描报告
     func scanDirectoryWithReport(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskScanReport {
+        try Task.checkCancellation()
         Logger.shared.info("开始扫描目录: \(url.path)")
 
         // 检查缓存
-        if useCache, let cachedResult = scanCache[url], cachedResult.isValid(validityDuration: cacheValidityDuration) {
+        if useCache, let cachedResult = scanCache[url],
+           cachedResult.maxDepth == maxDepth,
+           cachedResult.isValid(validityDuration: cacheValidityDuration) {
             Logger.shared.info("使用缓存结果: \(url.path)")
             return cachedResult.report
         }
@@ -109,18 +127,17 @@ class DiskScanService: ObservableObject, DiskScanning {
             scanProgress = 1.0
         }
 
-        // 验证路径是否存在
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            Logger.shared.error("路径不存在: \(url.path)")
-            throw DiskHogError.invalidPath
-        }
-
         do {
             try Task.checkCancellation()
-            let result = try await Self.performScan(at: url, maxDepth: maxDepth)
+            let result = try await Self.performScan(at: url, maxDepth: maxDepth, fileManagerFactory: fileManagerFactory)
+            try Task.checkCancellation()
 
-            // 缓存结果
-            scanCache[url] = CachedScanResult(report: result, timestamp: Date())
+            // 权限恢复后必须重新扫描，不能复用不完整的结果。
+            if result.isComplete {
+                scanCache[url] = CachedScanResult(report: result, timestamp: Date(), maxDepth: maxDepth)
+            } else {
+                scanCache.removeValue(forKey: url)
+            }
 
             Logger.shared.info("扫描完成: \(url.path), 大小: \(result.item.size) 字节, 跳过: \(result.skippedPaths.count)")
             return result
@@ -149,14 +166,20 @@ class DiskScanService: ObservableObject, DiskScanning {
     }
 
     /// 在后台任务中执行扫描，避免阻塞主 actor。
-    private nonisolated static func performScan(at url: URL, maxDepth: Int) async throws -> DiskScanReport {
+    private nonisolated static func performScan(
+        at url: URL,
+        maxDepth: Int,
+        fileManagerFactory: @escaping @Sendable () -> FileManager
+    ) async throws -> DiskScanReport {
         let scanTask = Task.detached(priority: .userInitiated) {
+            // 文件管理器在后台任务内创建和使用，不跨 actor 传递。
+            let fileManager = fileManagerFactory()
             var skippedPaths: [String] = []
             let item = try scanDirectoryRecursive(
                 at: url,
                 currentDepth: 0,
                 maxDepth: maxDepth,
-                fileManager: .default,
+                fileManager: fileManager,
                 skippedPaths: &skippedPaths
             )
             return DiskScanReport(item: item, skippedPaths: skippedPaths)
@@ -183,6 +206,8 @@ class DiskScanService: ObservableObject, DiskScanning {
         let attributes: [FileAttributeKey: Any]
         do {
             attributes = try fileManager.attributesOfItem(atPath: url.path)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            throw DiskHogError.invalidPath
         } catch {
             Logger.shared.warning("无法获取文件属性: \(url.path) - \(error.localizedDescription)")
             throw DiskHogError.permissionDenied(path: url.path)
@@ -220,14 +245,6 @@ class DiskScanService: ObservableObject, DiskScanning {
                         totalSize += childItem.size
                     } catch is CancellationError {
                         throw CancellationError()
-                    } catch let error as DiskHogError {
-                        // 跳过权限被拒绝的文件/目录
-                        if case .permissionDenied = error {
-                            Logger.shared.debug("跳过无权限访问的项目: \(itemURL.path)")
-                            skippedPaths.append(itemURL.path)
-                            continue
-                        }
-                        throw error
                     } catch {
                         Logger.shared.warning("跳过无法访问的项目: \(itemURL.path) - \(error.localizedDescription)")
                         skippedPaths.append(itemURL.path)
@@ -272,9 +289,9 @@ class DiskScanService: ObservableObject, DiskScanning {
     /// 计算目录的总大小
     /// - Parameter url: 目录 URL
     /// - Returns: 目录总大小（字节）
-    nonisolated func calculateDirectorySize(at url: URL) throws -> Int64 {
+    func calculateDirectorySize(at url: URL) throws -> Int64 {
         var skippedPaths: [String] = []
-        return try Self.calculateDirectorySize(at: url, fileManager: .default, skippedPaths: &skippedPaths)
+        return try Self.calculateDirectorySize(at: url, fileManager: fileManager, skippedPaths: &skippedPaths)
     }
 
     /// 计算目录的总大小
@@ -284,11 +301,18 @@ class DiskScanService: ObservableObject, DiskScanning {
         skippedPaths: inout [String]
     ) throws -> Int64 {
         var totalSize: Int64 = 0
+        var enumerationFailures: [String] = []
+        defer { skippedPaths.append(contentsOf: enumerationFailures) }
 
         guard let enumerator = fileManager.enumerator(
             at: url,
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
-            options: []
+            options: [],
+            errorHandler: { failedURL, error in
+                Logger.shared.warning("无法遍历目录: \(failedURL.path) - \(error.localizedDescription)")
+                enumerationFailures.append(failedURL.path)
+                return !Task.isCancelled
+            }
         ) else {
             Logger.shared.warning("无法创建目录枚举器: \(url.path)")
             throw DiskHogError.permissionDenied(path: url.path)
@@ -312,15 +336,13 @@ class DiskScanService: ObservableObject, DiskScanning {
             }
         }
 
+        try Task.checkCancellation()
         return totalSize
     }
 
     /// 获取用户主目录的顶级项目列表
     /// - Returns: 顶级文件和目录 URL 数组
-    nonisolated func getTopLevelItems() -> [URL] {
-        let fileManager = FileManager.default
-        let homeDirectory = fileManager.homeDirectoryForCurrentUser
-
+    func getTopLevelItems() -> [URL] {
         do {
             let contents = try fileManager.contentsOfDirectory(
                 at: homeDirectory,
@@ -338,7 +360,7 @@ class DiskScanService: ObservableObject, DiskScanning {
 
     /// 获取用户主目录的顶级目录列表
     /// - Returns: 顶级目录 URL 数组
-    nonisolated func getTopLevelDirectories() -> [URL] {
+    func getTopLevelDirectories() -> [URL] {
         getTopLevelItems().filter { url in
             guard let resourceValues = try? url.resourceValues(forKeys: [.isDirectoryKey]),
                   let isDirectory = resourceValues.isDirectory else {

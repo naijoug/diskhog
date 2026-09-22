@@ -15,6 +15,15 @@ final class StorageServiceTests: XCTestCase {
         var topLevelItems: [URL]?
         var scannedItems: [URL: Result<DiskItem, Error>] = [:]
         var scannedReports: [URL: Result<DiskScanReport, Error>] = [:]
+        var scanCalls = 0
+        var suspendScans = false
+        var onScanStarted: (() -> Void)?
+        private var continuations: [CheckedContinuation<Void, Never>] = []
+
+        func resumeNextScan() {
+            guard !continuations.isEmpty else { return }
+            continuations.removeFirst().resume()
+        }
 
         func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem {
             if let result = scannedItems[url] {
@@ -30,6 +39,13 @@ final class StorageServiceTests: XCTestCase {
         }
 
         func scanDirectoryWithReport(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskScanReport {
+            scanCalls += 1
+            if suspendScans {
+                await withCheckedContinuation { continuation in
+                    continuations.append(continuation)
+                    onScanStarted?()
+                }
+            }
             if let result = scannedReports[url] {
                 switch result {
                 case .success(let report):
@@ -134,6 +150,24 @@ final class StorageServiceTests: XCTestCase {
 
         // Then: 应该返回空数组
         XCTAssertTrue(result.isEmpty)
+    }
+
+    func testStorageInitialization_WithFileAtDirectoryPath_Throws() throws {
+        let fileURL = testDirectory.appendingPathComponent("not-a-directory")
+        try Data("fixture".utf8).write(to: fileURL)
+        XCTAssertThrowsError(try StorageService(appSupportDirectory: fileURL))
+    }
+
+    func testLoadSnapshots_WhenAllFilesAreInvalid_ReportsError() throws {
+        try Data("invalid JSON".utf8).write(to: testDirectory.appendingPathComponent("snapshot_invalid.json"))
+        XCTAssertThrowsError(try sut.loadSnapshots())
+    }
+
+    func testLoadSnapshots_SkipsInvalidFilesWhenReadableHistoryExists() throws {
+        let valid = createTestSnapshot()
+        try sut.saveSnapshot(valid)
+        try Data("invalid JSON".utf8).write(to: testDirectory.appendingPathComponent("snapshot_invalid.json"))
+        XCTAssertEqual(try sut.loadSnapshots().map(\.id), [valid.id])
     }
 
     func testLoadSnapshots_ReturnsSortedByDate() throws {
@@ -266,7 +300,8 @@ final class StorageServiceTests: XCTestCase {
         scheduler.start(createImmediately: true)
         scheduler.start(createImmediately: true)
 
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await task.value
 
         let snapshots = try sut.loadSnapshots()
         XCTAssertEqual(snapshots.count, 1)
@@ -299,7 +334,8 @@ final class StorageServiceTests: XCTestCase {
         )
 
         scheduler.start(createImmediately: true)
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await task.value
 
         XCTAssertTrue(try sut.loadSnapshots().isEmpty)
         scheduler.stop()
@@ -330,13 +366,197 @@ final class StorageServiceTests: XCTestCase {
         )
 
         scheduler.start(createImmediately: true)
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await task.value
 
         XCTAssertTrue(try sut.loadSnapshots().isEmpty)
         scheduler.stop()
     }
 
     // MARK: - 辅助方法
+
+    @MainActor
+    func testSnapshotScheduler_StopCancelsInFlightScanWithoutSavingLateResult() async throws {
+        let (scheduler, scanner, _) = makeSchedulerFixture()
+        let started = expectation(description: "Scan started")
+        scanner.onScanStarted = { started.fulfill() }
+        scheduler.start(createImmediately: true)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [started], timeout: 2)
+
+        scheduler.stop()
+        XCTAssertTrue(task.isCancelled)
+        scanner.resumeNextScan()
+        await task.value
+
+        XCTAssertTrue(try sut.loadSnapshots().isEmpty)
+    }
+
+    @MainActor
+    func testSnapshotScheduler_CoalescesChecksWhileScanning() async throws {
+        let (scheduler, scanner, _) = makeSchedulerFixture()
+        defer { scheduler.stop() }
+        let started = expectation(description: "Scan started")
+        scanner.onScanStarted = { started.fulfill() }
+        scheduler.start(createImmediately: true)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [started], timeout: 2)
+
+        for _ in 0..<10 { scheduler.checkNow() }
+        scanner.resumeNextScan()
+        await task.value
+        XCTAssertEqual(scanner.scanCalls, 1)
+        XCTAssertEqual(try sut.loadSnapshots().count, 1)
+    }
+
+    @MainActor
+    func testSnapshotScheduler_RestartDoesNotLetOldTaskClearNewTask() async throws {
+        let (scheduler, scanner, _) = makeSchedulerFixture()
+        defer { scheduler.stop() }
+        let firstStarted = expectation(description: "First scan started")
+        scanner.onScanStarted = { firstStarted.fulfill() }
+        scheduler.start(createImmediately: true)
+        let firstTask = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [firstStarted], timeout: 2)
+
+        scheduler.stop()
+        let secondStarted = expectation(description: "Second scan started")
+        scanner.onScanStarted = { secondStarted.fulfill() }
+        scheduler.start(createImmediately: true)
+        let secondTask = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [secondStarted], timeout: 2)
+        scanner.resumeNextScan()
+        await firstTask.value
+        XCTAssertNotNil(scheduler.snapshotTask)
+        XCTAssertTrue(try sut.loadSnapshots().isEmpty)
+
+        scheduler.checkNow()
+        XCTAssertEqual(scanner.scanCalls, 2)
+        scanner.resumeNextScan()
+        await secondTask.value
+        XCTAssertEqual(try sut.loadSnapshots().count, 1)
+        XCTAssertNil(scheduler.snapshotTask)
+    }
+
+    @MainActor
+    func testSnapshotScheduler_DoesNotOverwriteSnapshotSavedByForegroundScan() async throws {
+        let (scheduler, scanner, _) = makeSchedulerFixture()
+        defer { scheduler.stop() }
+        let started = expectation(description: "Scan started")
+        scanner.onScanStarted = { started.fulfill() }
+        scheduler.start(createImmediately: true)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [started], timeout: 2)
+
+        let foregroundSnapshot = createTestSnapshot()
+        try sut.saveSnapshot(foregroundSnapshot)
+        scanner.resumeNextScan()
+        await task.value
+        XCTAssertEqual(try sut.loadSnapshots().map(\.id), [foregroundSnapshot.id])
+    }
+
+    @MainActor
+    func testSnapshotScheduler_RevokedPermissionPreventsSavingInFlightResult() async throws {
+        let (scheduler, scanner, permission) = makeSchedulerFixture()
+        defer { scheduler.stop() }
+        let started = expectation(description: "Scan started")
+        scanner.onScanStarted = { started.fulfill() }
+        scheduler.start(createImmediately: true)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [started], timeout: 2)
+
+        permission.hasFullDiskAccessValue = false
+        scanner.resumeNextScan()
+        await task.value
+        XCTAssertTrue(try sut.loadSnapshots().isEmpty)
+    }
+
+    @MainActor
+    func testSnapshotScheduler_FutureDatedHistoryDoesNotPreventTodaysSnapshot() async throws {
+        try sut.saveSnapshot(createTestSnapshot(date: Date().addingTimeInterval(2 * 86400)))
+        let (scheduler, scanner, _) = makeSchedulerFixture()
+        defer { scheduler.stop() }
+        scanner.suspendScans = false
+        scheduler.start(createImmediately: true)
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await task.value
+        XCTAssertEqual(try sut.loadSnapshots().count, 2)
+
+        scheduler.checkNow()
+        let nextTask = try XCTUnwrap(scheduler.snapshotTask)
+        await nextTask.value
+        XCTAssertEqual(scanner.scanCalls, 1)
+    }
+
+    func testNewSnapshot_StoresSummaryWithoutRetainingLargeDirectoryTree() throws {
+        let root = DiskItem(
+            name: "Documents", path: URL(fileURLWithPath: "/Users/test/Documents"),
+            size: 10_000, isDirectory: true,
+            children: (0..<10_000).map { index in
+                DiskItem(name: "file-\(index)", path: URL(fileURLWithPath: "/Users/test/Documents/file-\(index)"),
+                         size: 1, isDirectory: false, lastModified: Date())
+            }, lastModified: Date()
+        )
+        let snapshot = DiskSnapshot(date: Date(), totalSize: 20_000, availableSize: 10_000, topItems: [root])
+        XCTAssertNil(snapshot.topItems.first?.children)
+        XCTAssertEqual(snapshot.topItems.first?.id, root.id)
+        XCTAssertEqual(snapshot.topItems.first?.size, 10_000)
+        try sut.saveSnapshot(snapshot)
+        let file = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: testDirectory, includingPropertiesForKeys: nil).first)
+        let data = try Data(contentsOf: file)
+        XCTAssertLessThan(data.count, 4096)
+        XCTAssertEqual(try sut.loadSnapshots().first?.topItems.first?.size, 10_000)
+        print("Snapshot containing a 10,000-file directory: \(data.count) encoded bytes")
+    }
+
+    func testLoadSnapshots_AcceptsLegacyJSONWithNestedChildren() throws {
+        struct LegacySnapshot: Encodable {
+            let id: UUID
+            let date: Date
+            let totalSize: Int64
+            let availableSize: Int64
+            let topItems: [DiskItem]
+        }
+        let leaf = DiskItem(name: "file", path: URL(fileURLWithPath: "/Users/test/Documents/file"), size: 100,
+                            isDirectory: false, lastModified: Date())
+        let root = DiskItem(name: "Documents", path: URL(fileURLWithPath: "/Users/test/Documents"), size: 100,
+                            isDirectory: true, children: [leaf], lastModified: Date())
+        let legacy = LegacySnapshot(id: UUID(), date: Date(), totalSize: 1000, availableSize: 900, topItems: [root])
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(legacy).write(to: testDirectory.appendingPathComponent("snapshot_legacy.json"))
+
+        let loaded = try XCTUnwrap(sut.loadSnapshots().first)
+        XCTAssertEqual(loaded.id, legacy.id)
+        XCTAssertEqual(loaded.topItems.first?.children?.first?.id, leaf.id)
+        XCTAssertEqual(loaded.topItems.first?.size, 100)
+    }
+
+    func testDeleteOldSnapshots_UsesOriginalPathAfterTimeZoneChanges() throws {
+        let previousTimeZone = NSTimeZone.default
+        defer { NSTimeZone.default = previousTimeZone }
+        NSTimeZone.default = try XCTUnwrap(TimeZone(secondsFromGMT: 14 * 3600))
+        let snapshot = createTestSnapshot(date: Date().addingTimeInterval(-100 * 86400))
+        try sut.saveSnapshot(snapshot)
+        NSTimeZone.default = try XCTUnwrap(TimeZone(secondsFromGMT: -12 * 3600))
+
+        try sut.deleteOldSnapshots(olderThan: 90)
+        XCTAssertTrue(try sut.loadSnapshots().isEmpty)
+    }
+
+    @MainActor
+    private func makeSchedulerFixture() -> (SnapshotScheduler, MockDiskScanService, MockPermissionManager) {
+        let scanner = MockDiskScanService()
+        let url = URL(fileURLWithPath: "/tmp/Documents")
+        scanner.topLevelItems = [url]
+        scanner.scannedItems[url] = .success(
+            DiskItem(name: "Documents", path: url, size: 100, isDirectory: true, children: [], lastModified: Date())
+        )
+        scanner.suspendScans = true
+        let permission = MockPermissionManager()
+        let scheduler = SnapshotScheduler(storageService: sut, scanService: scanner, permissionManager: permission)
+        return (scheduler, scanner, permission)
+    }
 
     private func createTestSnapshot(date: Date = Date()) -> DiskSnapshot {
         let testItem = DiskItem(

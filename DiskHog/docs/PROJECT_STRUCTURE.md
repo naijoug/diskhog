@@ -80,7 +80,7 @@ diskhog/
 - `DiskHogTests` covers service and view-model behavior.
 - `DiskHogUITests` focuses on launch and navigation smoke tests using deterministic launch flags such as `--ui-testing`.
 - `DiskHog/scripts/smoke-launch.sh` provides a non-XCTest app launch smoke test for built products.
-- UI/sample-data flags do not isolate bootstrap storage or disable the scheduler; see [Test Isolation](./TESTING_GUIDE.md#test-isolation).
+- UI/sample-data flags and the XCTest host select in-memory bootstrap storage and disable the scheduler; see [Test Isolation](./TESTING_GUIDE.md#test-isolation).
 - Scan tests cover hidden-file inclusion and partial-scan snapshot suppression.
 
 ## Documentation Map

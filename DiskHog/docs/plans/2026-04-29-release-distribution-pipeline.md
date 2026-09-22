@@ -2,7 +2,7 @@
 
 - **Date**: 2026-04-29
 - **Author**: Claude (with @naijoug)
-- **Status**: partially implemented (reviewed 2026-09-20); signing/notarization scripts are present, but a real signed release and clean-account FDA verification are not recorded.
+- **Status**: partially verified (reviewed 2026-09-22); a signed local candidate is recorded in the [September 20 validation](./2026-09-20-functional-release-validation.md), but notarization and clean-account FDA acceptance remain incomplete. The [September 22 source fixes](../validation/2026-09-22-review-fixes.md) are newer than that candidate.
 
 > Scope: this plan tracks the distribution work only. Its original milestone examples are retained below; use [Build Configuration](../BUILD_CONFIGURATION.md#release-process) for current commands from the repository root and [Distribution Checklist](../DISTRIBUTION_CHECKLIST.md) for observed release results.
 
@@ -36,7 +36,7 @@ Bring DiskHog 1.0 from "builds locally" to "ship-able outside the developer's ma
 - `DiskHog/DiskHog/DiskHog.entitlements`: Hardened Runtime keys all `false` (good — no entitlements widening). No `com.apple.security.app-sandbox` — correct for direct distribution.
 - `DiskHog/docs/DISTRIBUTION_CHECKLIST.md`: now names the signing, notarization, stapling, Gatekeeper, and clean-account verification commands.
 - `DiskHog/docs/BUILD_CONFIGURATION.md`: documents Developer ID env vars, the `DiskHogNotary` profile, and the release command sequence.
-- Remaining credential-gated work: verify a real Developer ID identity, run notarization with Apple credentials, and complete clean-account Full Disk Access verification.
+- Remaining release work: rebuild the candidate after the latest source fixes, run notarization with Apple credentials, and complete real Full Disk Access and clean-account verification. Developer ID signing was exercised for the September 20 candidate.
 
 Reusable: `build-release.sh`, `create-dmg.sh`, `build-and-package.sh`, entitlements file.
 

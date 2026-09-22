@@ -30,24 +30,21 @@ struct DiskItemRow: View {
     
     // MARK: - Body
     
-	    var body: some View {
-	        if item.isDirectory {
-	            rowContent
-	                .frame(maxWidth: .infinity, alignment: .leading)
-	                .contentShape(Rectangle())
-	                .onTapGesture {
-	                    onNavigate?(item)
-	                }
-	                .accessibilityElement(children: .combine)
-	                .accessibilityIdentifier("diskItem.\(item.name)")
-	                .accessibilityLabel("文件夹：\(item.name)")
-	                .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
-	                .accessibilityHint("进入此文件夹")
-	                .accessibilityAddTraits(.isButton)
-	                .accessibilityAction {
-	                    onNavigate?(item)
-	                }
-	        } else {
+    var body: some View {
+        if item.isDirectory {
+            Button {
+                onNavigate?(item)
+            } label: {
+                rowContent
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("diskItem.\(item.name)")
+            .accessibilityLabel("文件夹：\(item.name)")
+            .accessibilityValue("大小 \(formatBytes(item.size))，占用 \(String(format: "%.1f", percentage))%")
+            .accessibilityHint("进入此文件夹")
+        } else {
             rowContent
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)

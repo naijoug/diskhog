@@ -6,6 +6,7 @@
 //
 
 import XCTest
+import AppKit
 
 /// UI 测试套件，测试 DiskHog 应用的用户界面交互
 final class DiskHogUITests: XCTestCase {
@@ -15,7 +16,6 @@ final class DiskHogUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         XCUIApplication().terminate()
-        XCUIApplication(bundleIdentifier: "com.apple.systempreferences").terminate()
         app = XCUIApplication()
         app.launchArguments = ["--ui-testing"]
         app.launch()
@@ -65,6 +65,7 @@ final class DiskHogUITests: XCTestCase {
         // 验证应用头部显示
         let appHeader = element("appHeader")
         XCTAssertTrue(appHeader.waitForExistence(timeout: 5), "应用头部应该显示")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(appHeader.frame), "应用头部不应被窗口裁切")
     }
     
     /// 测试 TabView 标签页存在
@@ -78,6 +79,20 @@ final class DiskHogUITests: XCTestCase {
         // 验证统计标签页
         let statisticsTab = element("统计")
         XCTAssertTrue(statisticsTab.exists, "统计标签页应该存在")
+    }
+
+    func testMenuBarEntryOpensDiskUsageAndNavigates() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-menu-bar"])
+        let statusItem = app.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5), app.debugDescription)
+        statusItem.click()
+
+        let documents = app.buttons["diskItem.Documents"]
+        XCTAssertTrue(documents.waitForExistence(timeout: 5), app.debugDescription)
+        documents.click()
+        XCTAssertTrue(element("diskItem.report.pdf").waitForExistence(timeout: 5))
+        backButton.click()
+        XCTAssertTrue(documents.waitForExistence(timeout: 5))
     }
     
     // MARK: - 测试列表导航和返回功能
@@ -180,6 +195,14 @@ final class DiskHogUITests: XCTestCase {
             pieChart.waitForExistence(timeout: 5) || unavailableMessage.waitForExistence(timeout: 1),
             "切换饼图后应该显示饼图或 macOS 版本提示"
         )
+        if pieChart.exists {
+            XCTAssertTrue(element("category.文档").exists, "文档分类应可独立访问")
+            XCTAssertTrue(element("category.下载").exists, "下载分类应可独立访问")
+            let screenshot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            screenshot.name = "Category chart"
+            screenshot.lifetime = .keepAlways
+            add(screenshot)
+        }
     }
     
     // MARK: - 测试空状态和错误状态
@@ -203,5 +226,99 @@ final class DiskHogUITests: XCTestCase {
             measuredApp.launchArguments = ["--ui-testing"]
             measuredApp.launch()
         }
+    }
+}
+
+/// 仅通过显式配置运行，使用真实权限和用户目录。
+@MainActor
+final class DiskHogReleaseAcceptanceTests: XCTestCase {
+    private var candidateApp: XCUIApplication?
+
+    override func tearDownWithError() throws {
+        candidateApp?.terminate()
+        candidateApp = nil
+    }
+
+    private func launchCandidate() throws -> (XCUIApplication, Date) {
+        let environment = ProcessInfo.processInfo.environment
+        guard let candidatePath = environment["DISKHOG_RELEASE_ACCEPTANCE_APP"] else {
+            throw XCTSkip("Set DISKHOG_RELEASE_ACCEPTANCE_APP to opt into real-home acceptance testing")
+        }
+        continueAfterFailure = false
+        let candidateURL = URL(fileURLWithPath: candidatePath).resolvingSymlinksInPath()
+        let infoURL = candidateURL.appendingPathComponent("Contents/Info.plist")
+        let info = try XCTUnwrap(try PropertyListSerialization.propertyList(from: Data(contentsOf: infoURL), format: nil) as? [String: Any])
+        let identifier = try XCTUnwrap(info["CFBundleIdentifier"] as? String)
+        guard !NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == identifier }) else {
+            throw XCTSkip("Close the existing DiskHog instance before starting release acceptance")
+        }
+
+        let started = Date()
+        let app = XCUIApplication()
+        candidateApp = app
+        app.launchArguments = []
+        app.launchEnvironment["DISKHOG_UI_TESTING"] = "0"
+        app.launch()
+        let runningApp = try XCTUnwrap(NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == identifier })
+        XCTAssertEqual(runningApp.bundleURL?.resolvingSymlinksInPath(), candidateURL)
+        print("RELEASE_ACCEPTANCE_PID=\(runningApp.processIdentifier)")
+
+        let statusItem = app.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 10), "发行应用的菜单栏入口未出现")
+        statusItem.click()
+        return (app, started)
+    }
+
+    func testSignedCandidatePermissionOnboardingWhenDenied() throws {
+        let (app, _) = try launchCandidate()
+        guard app.buttons["checkPermissionButton"].waitForExistence(timeout: 5) else {
+            if app.buttons["refreshButton"].exists {
+                throw XCTSkip("Candidate is showing disk usage; denied-state acceptance does not apply")
+            }
+            XCTFail("权限引导和磁盘占用均不可见；按钮：\(app.buttons.allElementsBoundByIndex.map(\.identifier))")
+            return
+        }
+        let content = app.scrollViews.firstMatch
+        XCTAssertTrue(content.exists)
+        for identifier in ["openPermissionSettingsButton", "revealApplicationButton", "checkPermissionButton"] {
+            let button = app.buttons[identifier]
+            XCTAssertTrue(button.isHittable, identifier)
+            XCTAssertTrue(content.frame.contains(button.frame), "权限操作不应超出可见范围：\(identifier)")
+        }
+        let screenshot = XCTAttachment(screenshot: content.screenshot())
+        screenshot.name = "Release permission onboarding"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
+
+    func testSignedCandidateScansRealHomeAndSavesSnapshot() throws {
+        let (app, started) = try launchCandidate()
+        let permissionButton = app.buttons["检查权限"]
+        let refreshButton = app.buttons["refreshButton"]
+        let finished = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            permissionButton.exists || app.alerts.firstMatch.exists ||
+                (refreshButton.exists && refreshButton.isEnabled)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [finished], timeout: 600), .completed, "真实主目录扫描未在十分钟内完成")
+        XCTAssertFalse(permissionButton.exists, "当前签名构建未通过真实完整磁盘访问检测")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "真实扫描出现错误提示")
+        XCTAssertTrue(app.descendants(matching: .any)["diskItemsList"].exists, "没有显示真实扫描结果")
+        let warning = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "警告：")).firstMatch
+        XCTAssertFalse(warning.exists, "真实扫描未完整完成或历史保存失败")
+
+        let storageURL = try XCTUnwrap(FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
+            .appendingPathComponent("DiskHog", isDirectory: true)
+        let files = try FileManager.default.contentsOfDirectory(at: storageURL, includingPropertiesForKeys: [.contentModificationDateKey])
+        let recentFiles = try files.filter { url in
+            guard url.pathExtension == "json" else { return false }
+            return try (url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate ?? .distantPast) >= started
+        }
+        let snapshotFile = try XCTUnwrap(recentFiles.first, "完整扫描没有生成新的快照文件")
+        let snapshot = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(contentsOf: snapshotFile)) as? [String: Any])
+        let items = try XCTUnwrap(snapshot["topItems"] as? [[String: Any]])
+        XCTAssertFalse(items.isEmpty)
+        XCTAssertLessThanOrEqual(items.count, 20)
+        XCTAssertTrue(items.allSatisfy { $0["children"] == nil })
+        print("RELEASE_ACCEPTANCE_COMPLETE: \(items.count) snapshot items; \(Date().timeIntervalSince(started)) seconds")
     }
 }

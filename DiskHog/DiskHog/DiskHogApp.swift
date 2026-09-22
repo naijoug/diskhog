@@ -70,17 +70,24 @@ struct DiskHogApp: App {
 final class AppBootstrap: ObservableObject {
     let dependencies: AppDependencies?
     let startupErrorMessage: String?
-    private let snapshotScheduler: SnapshotScheduler?
+    let snapshotScheduler: SnapshotScheduler?
 
     init(
-        dependenciesProvider: @MainActor () throws -> AppDependencies = AppDependencies.makeDefault,
+        dependenciesProvider: (@MainActor () throws -> AppDependencies)? = nil,
         shouldStartScheduler: Bool = true,
         isUITesting: Bool = AppEnvironment.isUITesting,
+        isUnitTesting: Bool = AppEnvironment.isUnitTesting,
         startsInStatistics: Bool = AppEnvironment.startsInStatistics
     ) {
         do {
-            let dependencies = try dependenciesProvider()
-            let scheduler = SnapshotScheduler(
+            let isTesting = isUITesting || isUnitTesting
+            let dependencies: AppDependencies
+            if let dependenciesProvider {
+                dependencies = try dependenciesProvider()
+            } else {
+                dependencies = try isTesting ? AppDependencies.makePreview() : AppDependencies.makeDefault()
+            }
+            let scheduler = isTesting ? nil : SnapshotScheduler(
                 storageService: dependencies.storageService,
                 scanService: dependencies.scanService
             )
@@ -89,13 +96,13 @@ final class AppBootstrap: ObservableObject {
             self.snapshotScheduler = scheduler
             self.startupErrorMessage = nil
 
-            if shouldStartScheduler {
+            if shouldStartScheduler, let scheduler {
                 DispatchQueue.main.async {
                     scheduler.start()
                 }
             }
 
-            if isUITesting {
+            if isUITesting && !AppEnvironment.usesMenuBarForUITests {
                 NSApplication.shared.setActivationPolicy(.regular)
                 let rootView = ContentView(
                     dependencies: dependencies,
@@ -111,7 +118,7 @@ final class AppBootstrap: ObservableObject {
             self.snapshotScheduler = nil
             self.startupErrorMessage = error.localizedDescription
 
-            if isUITesting {
+            if isUITesting && !AppEnvironment.usesMenuBarForUITests {
                 NSApplication.shared.setActivationPolicy(.regular)
                 let rootView = StartupErrorView(message: error.localizedDescription)
                 DispatchQueue.main.async {
@@ -154,6 +161,15 @@ private struct StartupErrorView: View {
 }
 
 enum AppEnvironment {
+    static var usesMenuBarForUITests: Bool {
+        ProcessInfo.processInfo.arguments.contains("--ui-testing-menu-bar")
+    }
+
+    static var isUnitTesting: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil ||
+            NSClassFromString("XCTestCase") != nil
+    }
+
     static var isUITesting: Bool {
         let processInfo = ProcessInfo.processInfo
         return processInfo.arguments.contains("--ui-testing") ||

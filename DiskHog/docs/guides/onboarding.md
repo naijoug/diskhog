@@ -83,7 +83,7 @@ Use [Quick Reference](../QUICK_REFERENCE.md) for build commands, [Development Ve
 - UI tests launch with `--ui-testing` to avoid live permission prompts.
 - UI tests use deterministic sample data and cover list navigation, refresh, statistics tab switching, chart switching, empty states, and launch performance.
 - `DiskHog/scripts/smoke-launch.sh` validates that a built app starts and remains alive without using XCTest automation.
-- UI/smoke startup still uses default storage and starts the scheduler; deterministic screen data does not isolate the entire app process. Details are in [Test Isolation](../TESTING_GUIDE.md#test-isolation).
+- UI/smoke startup uses in-memory storage and does not create the scheduler. Production storage, filesystem coverage, and permissions still need separate acceptance checks. Details are in [Test Isolation](../TESTING_GUIDE.md#test-isolation).
 - Scan and snapshot tests should verify hidden-file coverage, partial-scan warnings, and that incomplete scans are not persisted as historical data.
 - Manual testing still matters for:
   - Full Disk Access onboarding

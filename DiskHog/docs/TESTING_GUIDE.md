@@ -14,6 +14,10 @@ Run commands from the repository root. Use development checks for the affected b
 
 Fix failures caused by the requested change and rerun affected checks. Once those pass, broaden or repeat verification only for new changes, failures, or unresolved impacts. Report executed checks and outcomes separately from skipped checks or historical results.
 
+### Preserve Verification Evidence
+
+For milestone checks, keep a dated report under `docs/validation/` with the command, environment, test counts, compiler diagnostics, source hashes, and remaining acceptance gaps. Preserve concise test-result excerpts alongside it; `/tmp` logs and `.xcresult` paths alone are not durable evidence. Record full-log hashes when keeping excerpts, and distinguish an existing package from newly tested source. See the [September 22 review fixes](./validation/2026-09-22-review-fixes.md) for an example. Full logs and result bundles can stay outside Git.
+
 ### Test Commands
 
 Focused scan-service regression tests:
@@ -68,11 +72,34 @@ Find the relevant cases in these existing classes:
 ### Test Isolation
 
 - Storage and scan unit fixtures use explicit temporary directories; permission fixtures use a temporary home and a dedicated `UserDefaults` suite. View-model scan tests use a mock scan service. Preserve these fixture boundaries when adding cases.
-- `DiskHogTests` uses the app executable as `TEST_HOST`. Fixture isolation covers injected dependencies in individual cases, not every side effect of the host app's startup. Bootstrap unit cases explicitly inject dependencies and set `shouldStartScheduler: false`.
+- `DiskHogTests` uses the app executable as `TEST_HOST`. `AppBootstrap` detects XCTest through its configuration environment or loaded XCTest class, uses in-memory storage, and does not create the background scheduler. Individual storage tests still inject temporary on-disk storage.
 - `--ui-testing` / `DISKHOG_UI_TESTING=1` opens a regular window, bypasses the presentation permission gate, and uses screen sample data. Add `--ui-testing-statistics` to start in statistics and `--ui-testing-empty-statistics` for its empty state.
-- These flags do **not** isolate the entire app process. `AppBootstrap` still defaults to `AppDependencies.makeDefault()`, creates `StorageService` under the real Application Support directory, and starts `SnapshotScheduler`. Its default first check is after one hour; with Full Disk Access it can scan and persist real data.
-- `smoke-launch.sh` uses `DISKHOG_UI_TESTING=1`, so it has the same bootstrap limits. A pass establishes that the process stayed alive for the smoke interval; it does not validate real scanning, permissions, or full UI behavior.
-- Do not delete real Application Support data as test cleanup. Full app-process isolation would require an explicit bootstrap change to storage and scheduler configuration; it is not provided by the existing UI flags.
+- Add `--ui-testing-menu-bar` alongside `--ui-testing` to use the real menu-bar scene without creating the extra test window. Storage remains isolated and screens still use sample data; this mode tests the entry point, not Full Disk Access.
+- UI-test flags also select in-memory bootstrap storage and disable the background scheduler. Explicit dependency providers in unit tests remain honored, so their caller owns fixture isolation.
+- `smoke-launch.sh` uses `DISKHOG_UI_TESTING=1` with the same storage and scheduler isolation. A pass establishes that the process stayed alive for the smoke interval; it does not validate production storage initialization, real scanning, permissions, or full UI behavior.
+- Do not delete real Application Support data as test cleanup. UI tests use sample data; real permission and filesystem acceptance must still be run separately.
+- Scan regressions exercise actual temporary directories, unreadable descendants at multiple display depths, hidden files, broken symbolic links, and cache invalidation. An injected file manager deletes a listed file just before metadata retrieval to check that accessible siblings survive and the report stays partial. Cancellation regressions cover initial scans, refresh, and drill-down, including late results from a scan service that ignores cancellation.
+- Scanner file-manager injection uses a `@Sendable` factory that must return a fresh instance per call. A regression checks that recursive scanning both creates and uses its file manager off the main thread.
+- A view-model integration case injects a temporary home into the real scanner and uses real JSON storage: an unreadable deep hidden directory suppresses history, then restored permissions allow a complete scan, persistence, reload, and statistics generation. This is filesystem coverage, not a TCC/Full Disk Access test.
+- Scheduler cases await the actual scheduled task and use controlled scan continuations to check cancellation, overlap, restart, permission revocation, and foreground/background write races.
+- Storage cases cover nested legacy JSON, compact new snapshots, unreadable history, file/directory collisions, and retention after a process-local time-zone change. No system time-zone setting is changed.
+- A 5,000-file hidden-directory fixture verifies exact totals at display depths 0 and 5 and prints elapsed scan time. This is a bounded fixture check, not a large-home-directory or long-running memory benchmark.
+
+### Intel Instruction-Set Check On Apple Silicon
+
+When Rosetta is already available, run the unit target under x86_64 with a separate build directory:
+
+```bash
+xcodebuild test \
+  -project DiskHog/DiskHog.xcodeproj \
+  -scheme DiskHog \
+  -destination 'platform=macOS,arch=x86_64' \
+  -derivedDataPath /tmp/diskhog-intel-audit \
+  -only-testing:DiskHogTests \
+  -parallel-testing-enabled NO
+```
+
+Record the actual host and architecture. A translated x86_64 pass does not establish compatibility on older macOS releases or physical Intel hardware.
 
 ### Startup And Environment Checks
 
@@ -88,6 +115,17 @@ If Xcode, GUI automation, signing credentials, or real Full Disk Access are unav
 ## Testing the Release Build on a Clean macOS System
 
 The remaining sections are manual release acceptance procedures. Record observations for the actual build and machine; use the [Distribution Checklist](./DISTRIBUTION_CHECKLIST.md) to track release readiness.
+
+### Opt-In Signed-App Acceptance
+
+`DiskHogReleaseAcceptanceTests` is separate from sample-data UI tests and skips by default. It launches the configured application without `--ui-testing`, checks the running bundle path, and terminates that test-owned instance in teardown. The denied-permission case verifies the onboarding controls. The real-home case requires actual Full Disk Access and checks both the scan result and newly written production snapshot JSON. It can therefore update the user's normal daily history and must only be explicitly enabled for release acceptance.
+
+Prepare the UI-test runner with `xcodebuild build-for-testing` using the project, scheme, and macOS destination from [Test Commands](#test-commands). In a copy of the generated `.xctestrun` file, find the `DiskHogUITests` entry under `TestConfigurations` / `TestTargets` and set both:
+
+- `EnvironmentVariables.DISKHOG_RELEASE_ACCEPTANCE_APP` to the absolute signed `.app` path.
+- `UITargetAppPath` to that same absolute path, so XCTest launches the candidate rather than its ordinary Debug target.
+
+Keep the copied `.xctestrun` beside the original to preserve `__TESTROOT__` resolution. Run `xcodebuild test-without-building` with that file, the macOS destination, `-parallel-testing-enabled NO`, and `-only-testing:DiskHogUITests/DiskHogReleaseAcceptanceTests`. Close other DiskHog instances first. A skipped or permission-blocked test is not release acceptance, and no permission switches are changed by these tests.
 
 ## Prerequisites
 

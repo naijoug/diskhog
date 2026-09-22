@@ -25,8 +25,14 @@ SKIP_DMG_SIGN="${SKIP_DMG_SIGN:-0}"
 REQUIRE_DMG_SIGN="${REQUIRE_DMG_SIGN:-0}"
 TEMP_DIR=""
 DMG_SCRIPT=""
+MOUNT_DIR=""
 
 cleanup() {
+    if [ -n "$MOUNT_DIR" ]; then
+        hdiutil detach "$MOUNT_DIR" -quiet >/dev/null 2>&1 || true
+        rmdir "$MOUNT_DIR" 2>/dev/null || true
+    fi
+
     if [ -n "$TEMP_DIR" ] && [ -d "$TEMP_DIR" ]; then
         rm -rf "$TEMP_DIR"
     fi
@@ -86,38 +92,43 @@ hdiutil create -srcfolder "$TEMP_DIR" \
 
 # Mount the temporary DMG
 echo "📂 Mounting temporary DMG..."
-MOUNT_DIR=$(hdiutil attach -readwrite -noverify -noautoopen "$DMG_TEMP" | grep Volumes | awk '{print $3}')
+MOUNT_DIR=$(mktemp -d "${TMPDIR:-/tmp}/diskhog-mount.XXXXXX")
+hdiutil attach -readwrite -noverify -noautoopen -mountpoint "$MOUNT_DIR" "$DMG_TEMP"
 
 # Set DMG window properties (optional, requires AppleScript)
 echo "🎨 Configuring DMG appearance..."
 DMG_SCRIPT=$(mktemp /tmp/diskhog_dmg_setup.XXXXXX.applescript)
 cat > "$DMG_SCRIPT" << 'EOF'
-tell application "Finder"
-    tell disk "DiskHog"
-        open
-        set current view of container window to icon view
-        set toolbar visible of container window to false
-        set statusbar visible of container window to false
-        set the bounds of container window to {400, 100, 900, 450}
-        set viewOptions to the icon view options of container window
+on run argv
+    set imageFolder to POSIX file (item 1 of argv) as alias
+    tell application "Finder"
+        open imageFolder
+        set imageWindow to container window of imageFolder
+        set current view of imageWindow to icon view
+        set toolbar visible of imageWindow to false
+        set statusbar visible of imageWindow to false
+        set the bounds of imageWindow to {400, 100, 900, 450}
+        set viewOptions to the icon view options of imageWindow
         set arrangement of viewOptions to not arranged
         set icon size of viewOptions to 72
-        set position of item "DiskHog.app" of container window to {125, 150}
-        set position of item "Applications" of container window to {375, 150}
-        close
-        open
-        update without registering applications
+        set position of item "DiskHog.app" of imageFolder to {125, 150}
+        set position of item "Applications" of imageFolder to {375, 150}
+        close imageWindow
+        open imageFolder
+        update imageFolder without registering applications
         delay 2
     end tell
-end tell
+end run
 EOF
 
 # Run AppleScript (may fail if Finder automation not allowed, that's ok)
-osascript "$DMG_SCRIPT" 2>/dev/null || echo "⚠️  Could not set DMG appearance (Finder automation may not be allowed)"
+osascript "$DMG_SCRIPT" "$MOUNT_DIR" 2>/dev/null || echo "⚠️  Could not set DMG appearance (Finder automation may not be allowed)"
 
 # Unmount
 echo "💾 Finalizing DMG..."
 hdiutil detach "$MOUNT_DIR" -quiet
+rmdir "$MOUNT_DIR"
+MOUNT_DIR=""
 
 # Convert to compressed read-only DMG
 echo "🗜️  Compressing DMG..."

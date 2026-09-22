@@ -21,7 +21,7 @@ struct DiskSnapshot: Identifiable, Codable {
     /// 可用空间大小（字节）
     let availableSize: Int64
     
-    /// 占用空间最大的前 20 个项目
+    /// 占用空间最大的前 20 个项目摘要；新快照不保留浏览用的子目录树。
     let topItems: [DiskItem]
     
     /// 初始化方法
@@ -36,6 +36,10 @@ struct DiskSnapshot: Identifiable, Codable {
         self.date = date
         self.totalSize = totalSize
         self.availableSize = availableSize
-        self.topItems = topItems
+        self.topItems = topItems.map { item in
+            var summary = item
+            summary.children = nil
+            return summary
+        }
     }
 }
