@@ -47,3 +47,12 @@ This file applies to the repository containing it and all subdirectories. Paths 
 - For app changes, run affected XCTest classes or targets when the environment allows it; see the testing guide for commands and when UI, startup, or release checks apply.
 - Fix failures caused by the requested change and rerun affected checks. Once they pass, broaden or repeat verification only for new changes, failures, or unresolved impacts.
 - Finish by reporting the change, verification results, and any remaining limitations. Do not present skipped, environment-blocked, or historical checks as passing.
+
+## Documentation and code discrepancies
+
+- When repository documentation conflicts with the existing code, follow the conventions in the code. Explicit changes requested by the user take precedence.
+- In the final response, report every documentation/code discrepancy found during the task individually, including the documentation location, corresponding code location, specific difference, and how it was handled. Report only verified differences; do not claim unchecked areas are consistent.
+
+## External account operations
+
+- Before external account operations, read and follow `/Users/guojian/Workspace/naijoug/AGENTS.md`. Preserve and follow this reference in worktrees and temporary checkouts created from this project.
