@@ -1,0 +1,47 @@
+{
+  "verifiedAt": "2026-10-27T06:18:51.179286+00:00",
+  "snapshotFile": "snapshot_2026-10-26.json",
+  "capturedAt": "2026-10-27T06:17:40Z",
+  "source": "automatic",
+  "scope": [
+    "/Applications",
+    "/Users/guojian"
+  ],
+  "totalBytes": 994662584320,
+  "rawFreeBytes": 236006354944,
+  "importantAvailableBytes": 280472076691,
+  "applicationCount": 101,
+  "directoryCount": 89205,
+  "applicationSumsConsistent": true,
+  "checks": [
+    {
+      "name": "DiskHog",
+      "kind": "application",
+      "locations": 5,
+      "recordedBytes": 7394198,
+      "independentBytes": 45927995,
+      "differenceBytes": 38533797,
+      "fileCount": 125,
+      "errorCount": 0
+    },
+    {
+      "name": "Sublime Text",
+      "kind": "application",
+      "locations": 4,
+      "recordedBytes": 148942129,
+      "independentBytes": 148942129,
+      "differenceBytes": 0,
+      "fileCount": 276,
+      "errorCount": 0
+    },
+    {
+      "name": "Downloads",
+      "kind": "directory",
+      "recordedBytes": 6162778556,
+      "independentBytes": 6162778556,
+      "differenceBytes": 0,
+      "fileCount": 165936,
+      "errorCount": 0
+    }
+  ]
+}

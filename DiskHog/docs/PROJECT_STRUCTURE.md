@@ -57,13 +57,16 @@ diskhog/
 
 - `DiskHogApp.swift`: exposes the UI via `MenuBarExtra` and owns `AppBootstrap` as a state object.
 - The same file defines `AppBootstrap` (dependency creation, scheduler ownership, initialization failure state, and UI-test window setup), `AppDependencies` (shared services), and `StartupErrorView`.
+- `Services/UpdateService.swift` and `Views/UpdateControls.swift`: app-lifetime Sparkle updater, manual checks, automatic-check preference and gentle version reminders.
+- `scripts/release.sh`, `prepare-updates.sh`, `release-assets.py`, and `release-config.sh`: signed candidate and GitHub draft pipeline; see [Automatic Updates](./AUTO_UPDATES.md).
 - `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
 - `Services/`:
   - `PermissionManager`: Full Disk Access detection and first-launch tracking.
   - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, and a short-lived in-memory cache.
   - `StorageService.swift`: defines `SnapshotStoring`, JSON-backed `StorageService`, and `InMemoryStorageService` for previews and injected dependencies.
   - `ChartDataService`: line and pie chart aggregation.
-  - `SnapshotScheduler`: hourly Full Disk Access-gated check for complete daily snapshot creation and retention cleanup.
+  - `SnapshotScheduler`: activity-driven daily recording, one task owner, manual capture and retention cleanup.
+  - `UsageAnalysisService`: complete captures and application attribution; `RecordingSettings`: login-item integration.
   - `Logger`: console output through `print`; it does not write or rotate log files.
 - `ViewModels/`:
   - `ContentViewModel`: permission gate and tab selection.
@@ -73,7 +76,9 @@ diskhog/
   - `ContentView`: top-level shell.
   - `WelcomeView`: Full Disk Access onboarding.
   - `DiskUsageListView` and `DiskItemRow`: drill-down browser.
-  - `StatisticsView`: trend and category charts.
+  - `StatisticsView`: legacy trend/category charts.
+  - `GrowthDashboardView`: production menu summary, resizable overview, application detail, directory analysis and settings.
+- `Models/UsageAnalysis.swift`: stable aggregates and comparable daily differences. See [Daily Recording](DAILY_RECORDING.md).
 
 ## Test Layout
 

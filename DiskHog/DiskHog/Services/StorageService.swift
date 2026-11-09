@@ -12,6 +12,26 @@ protocol SnapshotStoring: AnyObject {
     func loadSnapshots() throws -> [DiskSnapshot]
     func deleteOldSnapshots(olderThan days: Int) throws
     func getLatestSnapshot() -> DiskSnapshot?
+    func loadHistory() async throws -> [DiskSnapshot]
+    func saveAndPrune(_ snapshot: DiskSnapshot, olderThan days: Int) async throws -> SnapshotSaveResult
+}
+
+struct SnapshotSaveResult {
+    let history: [DiskSnapshot]
+    let cleanupWarning: String?
+}
+
+extension SnapshotStoring {
+    func loadHistory() async throws -> [DiskSnapshot] { try loadSnapshots() }
+
+    func saveAndPrune(_ snapshot: DiskSnapshot, olderThan days: Int) async throws -> SnapshotSaveResult {
+        try Task.checkCancellation()
+        try saveSnapshot(snapshot)
+        var warning: String?
+        do { try deleteOldSnapshots(olderThan: days) }
+        catch { warning = error.localizedDescription }
+        return SnapshotSaveResult(history: try loadSnapshots(), cleanupWarning: warning)
+    }
 }
 
 /// 管理磁盘快照的持久化存储服务
@@ -30,6 +50,46 @@ class StorageService: SnapshotStoring {
     
     /// 文件管理器
     private let fileManager: FileManager
+    // Synchronous legacy callers and background production operations share one lock.
+    private let lock = NSRecursiveLock()
+
+    func loadHistory() async throws -> [DiskSnapshot] {
+        let task = Task.detached(priority: .utility) { try self.loadSnapshots() }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
+
+    func saveAndPrune(_ snapshot: DiskSnapshot, olderThan days: Int) async throws -> SnapshotSaveResult {
+        try Task.checkCancellation()
+        let task = Task.detached(priority: .utility) {
+            try self.lock.withLock {
+                try Task.checkCancellation()
+                // Decode once, then update the same records for persistence, retention and the UI.
+                var records = try self.loadSnapshotFiles()
+                let fileURL = self.snapshotURL(for: snapshot)
+                if !self.hasAutomaticBaseline(for: snapshot, in: records.map(\.snapshot)) {
+                    try self.writeSnapshot(snapshot, to: fileURL)
+                    records.removeAll { $0.url == fileURL }
+                    records.append((fileURL, snapshot))
+                }
+                var warning: String?
+                let cutoff = Calendar.current.date(byAdding: .day, value: -days, to: Date()) ?? Date()
+                if days > 0 {
+                    for record in records where record.snapshot.date < cutoff {
+                        do {
+                            try self.fileManager.removeItem(at: record.url)
+                            records.removeAll { $0.url == record.url }
+                        } catch {
+                            warning = error.localizedDescription
+                            break
+                        }
+                    }
+                }
+                return SnapshotSaveResult(history: records.map(\.snapshot).sorted { $0.date > $1.date },
+                                          cleanupWarning: warning)
+            }
+        }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+    }
     
     // MARK: - Initialization
     
@@ -77,15 +137,33 @@ class StorageService: SnapshotStoring {
     /// - Parameter snapshot: 要保存的磁盘快照
     /// - Throws: 如果保存失败则抛出错误
     func saveSnapshot(_ snapshot: DiskSnapshot) throws {
-        let fileName = generateFileName(for: snapshot.date)
-        let fileURL = appSupportDirectory.appendingPathComponent(fileName)
-        
+        try lock.withLock {
+            if snapshot.source != .manual, try hasAutomaticBaseline(for: snapshot, in: loadSnapshots()) { return }
+            try writeSnapshot(snapshot, to: snapshotURL(for: snapshot))
+        }
+    }
+
+    private func snapshotURL(for snapshot: DiskSnapshot) -> URL {
+        appSupportDirectory.appendingPathComponent(snapshot.source == .manual ? "latest_manual.json" : generateFileName(for: snapshot.date))
+    }
+
+    private func hasAutomaticBaseline(for snapshot: DiskSnapshot, in history: [DiskSnapshot]) -> Bool {
+        snapshot.source != .manual && history.contains {
+            $0.source == .automatic && Calendar.current.isDate($0.date, inSameDayAs: snapshot.date)
+        }
+    }
+
+    private func writeSnapshot(_ snapshot: DiskSnapshot, to fileURL: URL) throws {
+        let fileName = fileURL.lastPathComponent
         Logger.shared.info("保存快照: \(fileName)")
         
         do {
             let data = try encoder.encode(snapshot)
+            try Task.checkCancellation()
             try data.write(to: fileURL, options: .atomic)
             Logger.shared.info("快照保存成功: \(fileName), 大小: \(data.count) 字节")
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let error as EncodingError {
             Logger.shared.error("快照序列化失败: \(error.localizedDescription)")
             throw DiskHogError.serializationError(underlying: error)
@@ -99,7 +177,7 @@ class StorageService: SnapshotStoring {
     /// - Returns: 快照数组，按日期降序排列
     /// - Throws: 如果加载失败则抛出错误
     func loadSnapshots() throws -> [DiskSnapshot] {
-        try loadSnapshotFiles().map(\.snapshot)
+        try lock.withLock { try loadSnapshotFiles().map(\.snapshot) }
     }
 
     private func loadSnapshotFiles() throws -> [(url: URL, snapshot: DiskSnapshot)] {
@@ -152,6 +230,8 @@ class StorageService: SnapshotStoring {
     /// - Parameter days: 保留天数
     /// - Throws: 如果删除失败则抛出错误
     func deleteOldSnapshots(olderThan days: Int) throws {
+        lock.lock()
+        defer { lock.unlock() }
         guard days > 0 else { return }
         
         let cutoffDate = Calendar.current.date(
@@ -248,8 +328,12 @@ final class InMemoryStorageService: SnapshotStoring {
     private var snapshots: [DiskSnapshot] = []
 
     func saveSnapshot(_ snapshot: DiskSnapshot) throws {
+        if snapshot.source != .manual, snapshots.contains(where: {
+            $0.source == .automatic && Calendar.current.isDate($0.date, inSameDayAs: snapshot.date)
+        }) { return }
         snapshots.removeAll {
-            Calendar.current.isDate($0.date, inSameDayAs: snapshot.date)
+            if snapshot.source == .manual { return $0.source == .manual }
+            return $0.source != .manual && Calendar.current.isDate($0.date, inSameDayAs: snapshot.date)
         }
         snapshots.append(snapshot)
         snapshots.sort { $0.date > $1.date }

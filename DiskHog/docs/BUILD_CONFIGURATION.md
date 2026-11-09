@@ -33,7 +33,7 @@ For local development and testing:
 For direct distribution outside the App Store:
 1. Install a `Developer ID Application` certificate in the login keychain.
 2. Export `DEVELOPER_ID_APPLICATION` before running release scripts.
-3. Optionally export `DEVELOPMENT_TEAM` if Xcode cannot infer the team.
+3. Export `DEVELOPMENT_TEAM` so the nested-code signing verifier can enforce the intended team.
 4. Store Apple notary credentials in a keychain profile.
 5. Build, sign, notarize, staple, and validate the DMG before release.
 
@@ -76,7 +76,7 @@ Creates a DMG installer package. It signs the DMG when `DEVELOPER_ID_APPLICATION
 #### notarize-and-staple.sh
 Submits a signed DMG to Apple notarization, verifies the returned status is `Accepted`, staples the ticket, validates it, and runs Gatekeeper validation. If Apple rejects the submission, the script fetches and prints the notary log before exiting:
 ```bash
-./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.0.dmg
+./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.1.0.dmg
 ```
 
 #### build-and-package.sh
@@ -87,6 +87,11 @@ Runs verification, Release build, app startup smoke test, DMG packaging, and opt
 ```
 
 ### Release Process
+
+For the configured DiskHog/Loom Keychain workflow and signed automatic updates, use `./DiskHog/scripts/release.sh` (or `--draft` to upload a verified candidate). See [Automatic Updates](./AUTO_UPDATES.md). This does not publish a stable Release. The generic credential setup below remains available for another explicitly authorized build machine.
+
+Version values come from app-target `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, expanded into Info.plist. DMG names now use the actual built version, rather than a fixed `1.0`. The notarization helper accepts an explicit `.app` or `.dmg` path and preserves submission evidence. The all-in-one notarized build staples the app before packaging and then notarizes/staples the DMG.
+
 
 Use the distribution steps when preparing a signed, notarized release. `--yes` skips the script's continuation prompt; `--notarize` performs the Apple submission. A successful script run still needs the [clean-account checks](./DISTRIBUTION_CHECKLIST.md#clean-account-verification) before release readiness is recorded.
 
@@ -133,7 +138,7 @@ export NOTARY_PROFILE="DiskHogNotary"
 Final Gatekeeper check:
 
 ```bash
-spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.0.dmg
+spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.1.0.dmg
 ```
 
 Expected distribution result: `accepted` with `source=Notarized Developer ID`.
@@ -184,7 +189,7 @@ Before distributing DiskHog:
 - [ ] Application launches successfully, including `./DiskHog/scripts/smoke-launch.sh`
 - [ ] All features work as expected
 - [ ] Permissions are properly requested
-- [ ] DMG is created successfully at `./DiskHog/DiskHog-1.0.dmg`
+- [ ] DMG is created successfully at `./DiskHog/DiskHog-1.1.0.dmg`
 - [ ] DMG installs correctly on clean system
 - [ ] Application is code signed (for distribution)
 - [ ] Application is notarized (for distribution outside App Store)

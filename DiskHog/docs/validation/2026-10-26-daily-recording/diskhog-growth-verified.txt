@@ -1,0 +1,40 @@
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -destination platform=macOS -derivedDataPath /private/tmp/diskhog-daily-build -clonedSourcePackagesDirPath /private/tmp/rememberme-updater-packages -disableAutomaticPackageResolution "-only-testing:DiskHogTests/GrowthAnalysisTests" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogTests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCTest.framework/Versions/A/XCTest' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogTests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 14.0
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' passed (0.028 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' passed (0.006 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' passed (0.009 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' passed (0.064 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' passed (0.001 seconds).
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.121 (0.124) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.121 (0.124) seconds
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.121 (0.125) seconds
+Test session results, code coverage, and logs:
+	/tmp/diskhog-daily-build/Logs/Test/Test-DiskHog-2026.10.26_21-12-19--0700.xcresult
+** TEST SUCCEEDED **
+Full log SHA256: 9109e794ac19a7836e91dbe5e797f73105fdf960818f22d9d657f58adb98b712

@@ -17,11 +17,11 @@
 	<key>CFBundlePackageType</key>
 	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>CFBundleGetInfoString</key>
-	<string>DiskHog 1.0, Copyright © 2025. All rights reserved.</string>
+	<string>DiskHog $(MARKETING_VERSION), Copyright © 2026. All rights reserved.</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -29,7 +29,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2025 DiskHog. All rights reserved.</string>
+	<string>Copyright © 2026 DiskHog. All rights reserved.</string>
 	<key>NSHumanReadableDescription</key>
 	<string>Find what's hogging your disk</string>
 	<key>NSPrincipalClass</key>
@@ -50,5 +50,23 @@
 	<string>DiskHog 需要访问文件以分析磁盘使用情况。</string>
 	<key>NSSystemAdministrationUsageDescription</key>
 	<string>DiskHog 需要系统管理权限以完整扫描磁盘空间。</string>
+	<key>SUFeedURL</key>
+	<string>https://github.com/naijoug/diskhog/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>QQ2gu/HeDjrH1XuPT0IlTzicEyj1ryqnRsJXHt4mwRI=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>21600</integer>
+	<key>SUAutomaticallyUpdate</key>
+	<false/>
+	<key>SUAllowsAutomaticUpdates</key>
+	<false/>
+	<key>SUEnableSystemProfiling</key>
+	<false/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

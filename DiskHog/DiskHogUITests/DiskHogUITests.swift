@@ -89,6 +89,13 @@ final class DiskHogUITests: XCTestCase {
 
         let documents = app.buttons["diskItem.Documents"]
         XCTAssertTrue(documents.waitForExistence(timeout: 5), app.debugDescription)
+        let updateButton = app.buttons["checkForUpdatesButton"]
+        XCTAssertTrue(updateButton.exists, "菜单栏应提供检查更新入口")
+        XCTAssertFalse(updateButton.isEnabled, "UI 测试不应启动更新网络请求")
+        let updateMenuScreenshot = XCTAttachment(screenshot: app.screenshot())
+        updateMenuScreenshot.name = "Menu bar update controls"
+        updateMenuScreenshot.lifetime = .keepAlways
+        add(updateMenuScreenshot)
         documents.click()
         XCTAssertTrue(element("diskItem.report.pdf").waitForExistence(timeout: 5))
         backButton.click()
@@ -320,5 +327,75 @@ final class DiskHogReleaseAcceptanceTests: XCTestCase {
         XCTAssertLessThanOrEqual(items.count, 20)
         XCTAssertTrue(items.allSatisfy { $0["children"] == nil })
         print("RELEASE_ACCEPTANCE_COMPLETE: \(items.count) snapshot items; \(Date().timeIntervalSince(started)) seconds")
+    }
+}
+
+extension DiskHogUITests {
+    func testGrowthDashboardShowsChangesAndApplicationDetail() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth"])
+        waitForMainWindow()
+        XCTAssertTrue(element("growthHeader").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("growthTrendChart").exists)
+        app.scrollViews.firstMatch.swipeUp()
+        let appRow = app.buttons["growthRow.示例编辑器"]
+        XCTAssertTrue(appRow.waitForExistence(timeout: 5))
+        let overview = XCTAttachment(screenshot: app.screenshot())
+        overview.name = "Growth dashboard"
+        overview.lifetime = .keepAlways
+        add(overview)
+        appRow.click()
+        XCTAssertTrue(element("growthDetail").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["关联目录"].exists)
+        let detail = XCTAttachment(screenshot: app.screenshot())
+        detail.name = "Application growth detail"
+        detail.lifetime = .keepAlways
+        add(detail)
+        app.buttons["完成"].click()
+    }
+
+    func testGrowthDirectoryAndRecordingSettings() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth"])
+        waitForMainWindow()
+        element("目录浏览").click()
+        XCTAssertTrue(element("growthDirectoryList").waitForExistence(timeout: 5))
+        let directories = XCTAttachment(screenshot: app.screenshot())
+        directories.name = "Directory growth"
+        directories.lifetime = .keepAlways
+        add(directories)
+        element("设置").click()
+        XCTAssertTrue(element("growthSettings").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("automaticRecordingToggle").exists)
+        XCTAssertFalse(element("launchAtLoginToggle").isEnabled)
+        let settings = XCTAttachment(screenshot: app.screenshot())
+        settings.name = "Daily recording settings"
+        settings.lifetime = .keepAlways
+        add(settings)
+    }
+
+    func testGrowthEmptyStateDoesNotInventData() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-empty-statistics"])
+        waitForMainWindow()
+        XCTAssertTrue(element("growthEmptyState").waitForExistence(timeout: 5))
+        XCTAssertFalse(element("growthTrendChart").exists)
+        XCTAssertFalse(app.buttons["growthScanButton"].isEnabled)
+    }
+
+    func testGrowthMenuBarSummaryAndControls() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-menu-bar", "--ui-testing-growth"])
+        let statusItem = app.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5), app.debugDescription)
+        statusItem.click()
+
+        let openButton = app.buttons["openGrowthAnalysis"]
+        XCTAssertTrue(openButton.waitForExistence(timeout: 5), "菜单栏应显示打开空间分析按钮")
+        let updateButton = app.buttons["checkForUpdatesButton"]
+        XCTAssertTrue(updateButton.exists, "菜单栏应提供检查更新入口")
+        XCTAssertFalse(updateButton.isEnabled, "UI 测试不应启动更新网络请求")
+        let menuScreenshot = XCTAttachment(
+            screenshot: app.windows.firstMatch.exists ? app.windows.firstMatch.screenshot() : app.screenshot()
+        )
+        menuScreenshot.name = "Growth menu bar summary"
+        menuScreenshot.lifetime = .keepAlways
+        add(menuScreenshot)
     }
 }

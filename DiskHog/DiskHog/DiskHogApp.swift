@@ -13,21 +13,25 @@ struct AppDependencies {
     let storageService: any SnapshotStoring
     let scanService: DiskScanService
     let chartService: ChartDataService
+    var recordingService: SnapshotScheduler? = nil
     
     static func makeDefault() throws -> AppDependencies {
-        AppDependencies(
-            storageService: try StorageService(),
-            scanService: DiskScanService(),
-            chartService: ChartDataService()
-        )
+        let storage = try StorageService()
+        let scanner = DiskScanService(measurement: .allocated)
+        let recording = SnapshotScheduler(storageService: storage, scanService: scanner,
+            captureService: UsageCaptureService(scanner: scanner), defaults: .standard, observesActivity: true,
+            settings: RecordingSettings(manager: SystemLoginItemManager()))
+        return AppDependencies(storageService: storage, scanService: scanner, chartService: ChartDataService(), recordingService: recording)
     }
 
     static func makePreview() -> AppDependencies {
-        AppDependencies(
-            storageService: InMemoryStorageService(),
-            scanService: DiskScanService(),
-            chartService: ChartDataService()
-        )
+        let storage = InMemoryStorageService()
+        let scanner = DiskScanService()
+        let growth = ProcessInfo.processInfo.arguments.contains("--ui-testing-growth")
+        if growth && !AppEnvironment.usesEmptyStatistics { GrowthSampleData.seed(storage) }
+        let recording = growth ? SnapshotScheduler(storageService: storage, scanService: scanner) : nil
+        if let recording { Task { await recording.reloadHistory() } }
+        return AppDependencies(storageService: storage, scanService: scanner, chartService: ChartDataService(), recordingService: recording)
     }
 }
 
@@ -36,33 +40,70 @@ struct DiskHogApp: App {
     // MARK: - Properties
     
     @StateObject private var bootstrap: AppBootstrap
+    @StateObject private var updateService = UpdateService()
     
     // MARK: - Initialization
     
     init() {
-        _bootstrap = StateObject(wrappedValue: AppBootstrap())
+        // StateObject's autoclosure is lazy. MenuBarExtra content may not mount at login,
+        // so create bootstrap eagerly before handing its lifetime to SwiftUI.
+        let bootstrap = AppBootstrap()
+        _bootstrap = StateObject(wrappedValue: bootstrap)
     }
     
     // MARK: - Body
     
     var body: some Scene {
         MenuBarExtra("DiskHog", systemImage: "externaldrive.fill") {
-            if let dependencies = bootstrap.dependencies {
-                ContentView(dependencies: dependencies)
-            } else {
-                StartupErrorView(
-                    message: bootstrap.startupErrorMessage ?? "应用初始化失败"
-                )
+            VStack(alignment: .leading, spacing: 0) {
+                if let dependencies = bootstrap.dependencies {
+                    if let recording = dependencies.recordingService {
+                        MenuRecordingSummary(recording: recording)
+                    } else {
+                        ContentView(dependencies: dependencies)
+                    }
+                } else {
+                    StartupErrorView(
+                        message: bootstrap.startupErrorMessage ?? "应用初始化失败"
+                    )
+                }
+
+                Divider()
+                    .padding(.horizontal, 12)
+                UpdateControls(service: updateService)
+                Divider()
+                    .padding(.horizontal, 12)
+
+                Button {
+                    NSApplication.shared.terminate(nil)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "power")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18, alignment: .center)
+                            .accessibilityHidden(true)
+                        Text("退出 DiskHog")
+                        Spacer()
+                        Text("⌘Q")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(MenuBarRowButtonStyle())
+                .keyboardShortcut("q")
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
-            
-            Divider()
-            
-            Button("退出 DiskHog") {
-                NSApplication.shared.terminate(nil)
-            }
-            .keyboardShortcut("q")
         }
         .menuBarExtraStyle(.window)
+        Window("DiskHog 空间变化", id: "analysis") {
+            if let dependencies = bootstrap.dependencies {
+                ContentView(dependencies: dependencies)
+            }
+        }
+        .defaultSize(width: 960, height: 760)
     }
 }
 
@@ -87,10 +128,10 @@ final class AppBootstrap: ObservableObject {
             } else {
                 dependencies = try isTesting ? AppDependencies.makePreview() : AppDependencies.makeDefault()
             }
-            let scheduler = isTesting ? nil : SnapshotScheduler(
+            let scheduler = isTesting ? nil : (dependencies.recordingService ?? SnapshotScheduler(
                 storageService: dependencies.storageService,
                 scanService: dependencies.scanService
-            )
+            ))
 
             self.dependencies = dependencies
             self.snapshotScheduler = scheduler
@@ -98,18 +139,19 @@ final class AppBootstrap: ObservableObject {
 
             if shouldStartScheduler, let scheduler {
                 DispatchQueue.main.async {
-                    scheduler.start()
+                    scheduler.start(createImmediately: true)
                 }
             }
 
-            if isUITesting && !AppEnvironment.usesMenuBarForUITests {
-                NSApplication.shared.setActivationPolicy(.regular)
+            if (isUITesting && !AppEnvironment.usesMenuBarForUITests) ||
+                (!isTesting && ProcessInfo.processInfo.arguments.contains("--open-analysis")) {
+                if isUITesting { NSApplication.shared.setActivationPolicy(.regular) }
                 let rootView = ContentView(
                     dependencies: dependencies,
                     startInStatistics: startsInStatistics
                 )
                 DispatchQueue.main.async {
-                    UITestingWindowController.shared.show(rootView: rootView)
+                    AppWindowController.shared.show(rootView: rootView)
                 }
             }
         } catch {
@@ -118,11 +160,12 @@ final class AppBootstrap: ObservableObject {
             self.snapshotScheduler = nil
             self.startupErrorMessage = error.localizedDescription
 
-            if isUITesting && !AppEnvironment.usesMenuBarForUITests {
-                NSApplication.shared.setActivationPolicy(.regular)
+            if (isUITesting && !AppEnvironment.usesMenuBarForUITests) ||
+                (!isUITesting && !isUnitTesting && ProcessInfo.processInfo.arguments.contains("--open-analysis")) {
+                if isUITesting { NSApplication.shared.setActivationPolicy(.regular) }
                 let rootView = StartupErrorView(message: error.localizedDescription)
                 DispatchQueue.main.async {
-                    UITestingWindowController.shared.show(rootView: rootView)
+                    AppWindowController.shared.show(rootView: rootView)
                 }
             }
         }
@@ -190,8 +233,8 @@ enum AppEnvironment {
 }
 
 @MainActor
-private final class UITestingWindowController {
-    static let shared = UITestingWindowController()
+private final class AppWindowController {
+    static let shared = AppWindowController()
     
     private var window: NSWindow?
     
@@ -204,7 +247,9 @@ private final class UITestingWindowController {
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 100, y: 100, width: 600, height: 800),
+            contentRect: NSRect(x: 100, y: 100,
+                                width: ProcessInfo.processInfo.arguments.contains("--ui-testing-growth") ? 960 : 600,
+                                height: 760),
             styleMask: [.titled, .closable, .resizable],
             backing: .buffered,
             defer: false
@@ -215,6 +260,10 @@ private final class UITestingWindowController {
         window.contentViewController = NSHostingController(
             rootView: rootView
         )
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-growth") ||
+            ProcessInfo.processInfo.arguments.contains("--open-analysis") {
+            window.setContentSize(NSSize(width: 960, height: 760))
+        }
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
         self.window = window

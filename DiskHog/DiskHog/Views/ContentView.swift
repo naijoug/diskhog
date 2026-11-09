@@ -50,7 +50,19 @@ struct ContentView: View {
         }
     }
     
-    private var mainContent: some View {
+    @ViewBuilder private var mainContent: some View {
+        if let recording = dependencies.recordingService {
+            GrowthWorkspace(recording: recording)
+                .onAppear { if !AppEnvironment.isUITesting { recording.checkNow() } }
+                .onChange(of: viewModel.hasPermission) { hasPermission in
+                    if hasPermission && !AppEnvironment.isUITesting { recording.checkNow() }
+                }
+        } else {
+            legacyMainContent
+        }
+    }
+
+    private var legacyMainContent: some View {
         VStack(spacing: 0) {
             // 应用标语头部
             HStack {
@@ -118,7 +130,7 @@ struct ContentView: View {
                 }
             }
         }
-        .frame(width: 600, height: min(800, max(400, (NSScreen.main?.visibleFrame.height ?? 900) - 100)))
+        .frame(width: 600, height: min(700, max(350, (NSScreen.main?.visibleFrame.height ?? 900) - 220)))
     }
 }
 

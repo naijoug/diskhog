@@ -1,0 +1,12 @@
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -destination platform=macOS -derivedDataPath /private/tmp/diskhog-daily-build -clonedSourcePackagesDirPath /private/tmp/rememberme-updater-packages -disableAutomaticPackageResolution "-only-testing:DiskHogUITests/DiskHogUITests/testGrowthDashboardShowsChangesAndApplicationDetail" "-only-testing:DiskHogUITests/DiskHogUITests/testGrowthDirectoryAndRecordingSettings" "-only-testing:DiskHogUITests/DiskHogUITests/testGrowthEmptyStateDoesNotInventData" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogTests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCTest.framework/Versions/A/XCTest' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogTests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCTest.framework/Versions/A/XCTest' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCUIAutomation.framework/Versions/A/XCUIAutomation' which was built for newer version 14.0
+Test session results, code coverage, and logs:
+	/tmp/diskhog-daily-build/Logs/Test/Test-DiskHog-2026.10.26_21-00-26--0700.xcresult
+Testing failed:
+	DiskHogUITests-Runner (84885) encountered an error (Early unexpected exit, operation never finished bootstrapping - no restart will be attempted. (Underlying Error: Test crashed with signal kill before establishing connection.))
+** TEST FAILED **
+Full log SHA256: ca02f612c3574f5e1bb244b596098514b3c0c7d71ec6a459603290fc5835ec3b

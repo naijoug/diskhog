@@ -16,6 +16,15 @@ This will:
 3. Run the app startup smoke test
 4. Create a DMG installer
 
+## Signed Candidates With Updates
+
+```bash
+./DiskHog/scripts/release.sh
+./DiskHog/scripts/release.sh --draft
+```
+
+These commands reuse the explicitly authorized Loom Apple signing identity and `loom-beta-notary` Keychain profile. They notarize/staple both the app and DMG and create a signed Sparkle update feed and ZIP under `DiskHog/dist/`; `--draft` uploads to the verified personal GitHub repository. No secrets are stored in source. See [Automatic Updates](./AUTO_UPDATES.md) for setup, versioning, and release acceptance.
+
 ## Individual Scripts
 
 ### verify-build-config.sh
@@ -48,7 +57,7 @@ Creates a DMG installer from the built application.
 ./DiskHog/scripts/create-dmg.sh
 ```
 
-Output: `./DiskHog/DiskHog-1.0.dmg`
+Output: `./DiskHog/DiskHog-<version>.dmg`
 
 Packaging uses a unique temporary mount point and configures that exact folder, so an already-mounted DiskHog image or a path containing spaces does not redirect packaging to another volume. The exit trap attempts to unmount its own temporary image on failure.
 
@@ -85,7 +94,7 @@ DiskHog/
 │       └── Products/
 │           └── Release/
 │               └── DiskHog.app          # Built application
-└── DiskHog-1.0.dmg                      # DMG installer
+└── DiskHog-<version>.dmg                      # DMG installer
 ```
 
 ## Troubleshooting

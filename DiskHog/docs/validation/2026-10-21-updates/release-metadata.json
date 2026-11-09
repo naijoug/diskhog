@@ -1,0 +1,13 @@
+{
+  "repository": "naijoug/diskhog",
+  "version": "1.1.0",
+  "build": "2",
+  "sourceCommit": "998917322825d4bca528ad804e2ff9404dcc423e",
+  "workingTreeDirty": true,
+  "architectures": [
+    "arm64",
+    "x86_64"
+  ],
+  "publicUpdateKey": "QQ2gu/HeDjrH1XuPT0IlTzicEyj1ryqnRsJXHt4mwRI=",
+  "sourceInputsSHA256": "273453ca72a99ec9287a361817ad71c86602f68437f9d2474b6ce4574d14f827"
+}

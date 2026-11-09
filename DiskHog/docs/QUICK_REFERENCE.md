@@ -42,6 +42,15 @@ For a focused change, append a class to the selector, such as `-only-testing:Dis
 
 These are individual helpers and an all-in-one local packaging command; running the all-in-one command includes verification, build, smoke, and DMG creation. For signing, notarization, and credentials, follow the canonical [Release Process](./BUILD_CONFIGURATION.md#release-process).
 
+Signed candidate and optional GitHub draft (authorized Loom Keychain configuration):
+
+```bash
+./DiskHog/scripts/release.sh
+./DiskHog/scripts/release.sh --draft
+```
+
+See [Automatic Updates](./AUTO_UPDATES.md) for key storage, increasing build numbers, and upgrade checks.
+
 ## Permission Diagnostics
 
 ```bash
@@ -73,11 +82,13 @@ This checks the host process's access, not the installed app's Full Disk Access 
 
 ## Runtime Facts
 
-- Real scans target top-level files and directories in the current user's home directory.
+- Production records the home directory and `/Applications`; system `/Library` is opt-in, and the UI displays the actual saved scope.
 - Full Disk Access materially improves scan coverage.
 - Scans include hidden files and directories, including dot-directories.
 - Interactive scans can be canceled while the loading state is visible.
 - Partial scans show a warning and do not write historical snapshots.
-- Background snapshots are checked hourly and are saved only when Full Disk Access is available and scan coverage is complete.
+- Background recording checks at launch/activity and on date changes; it writes only a complete daily baseline with Full Disk Access. Manual results are separate. Enable login startup in Settings for unattended use.
 - Snapshots are written to `~/Library/Application Support/DiskHog/`.
 - Snapshot retention is 90 days.
+
+See [Daily Recording and Growth Analysis](DAILY_RECORDING.md) for automatic recording, attribution and compatibility.

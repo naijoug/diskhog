@@ -35,6 +35,15 @@
 		A1000081000000000000001 /* PermissionManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000082000000000000001 /* PermissionManagerTests.swift */; };
 		A1000085000000000000001 /* ContentViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000086000000000000001 /* ContentViewModelTests.swift */; };
 		A1000070000000000000001 /* DiskHogUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000071000000000000001 /* DiskHogUITests.swift */; };
+		A1000090000000000000001 /* UpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000091000000000000001 /* UpdateService.swift */; };
+		A1000092000000000000001 /* UpdateControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000093000000000000001 /* UpdateControls.swift */; };
+		A1000094000000000000001 /* UpdateServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000095000000000000001 /* UpdateServiceTests.swift */; };
+		A1000096000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A1000097000000000000001 /* Sparkle */; };
+		B26010260000000000000002 /* UsageAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000001 /* UsageAnalysis.swift */; };
+		B26010260000000000000102 /* UsageAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000101 /* UsageAnalysisService.swift */; };
+		B26010260000000000000202 /* RecordingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000201 /* RecordingSettings.swift */; };
+		B26010260000000000000302 /* GrowthDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000301 /* GrowthDashboardView.swift */; };
+		B26010260000000000000402 /* GrowthAnalysisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000401 /* GrowthAnalysisTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -71,6 +80,14 @@
 		A1000086000000000000001 /* ContentViewModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentViewModelTests.swift; sourceTree = "<group>"; };
 		A1000067000000000000001 /* DiskHogUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiskHogUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A1000071000000000000001 /* DiskHogUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiskHogUITests.swift; sourceTree = "<group>"; };
+		A1000091000000000000001 /* UpdateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateService.swift; sourceTree = "<group>"; };
+		A1000093000000000000001 /* UpdateControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateControls.swift; sourceTree = "<group>"; };
+		A1000095000000000000001 /* UpdateServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateServiceTests.swift; sourceTree = "<group>"; };
+		B26010260000000000000001 /* UsageAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageAnalysis.swift; sourceTree = "<group>"; };
+		B26010260000000000000101 /* UsageAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageAnalysisService.swift; sourceTree = "<group>"; };
+		B26010260000000000000201 /* RecordingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSettings.swift; sourceTree = "<group>"; };
+		B26010260000000000000301 /* GrowthDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthDashboardView.swift; sourceTree = "<group>"; };
+		B26010260000000000000401 /* GrowthAnalysisTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthAnalysisTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +95,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A1000096000000000000001 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,6 +154,7 @@
 		A1000010000000000000001 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				B26010260000000000000001 /* UsageAnalysis.swift */,
 				A1000015000000000000001 /* DiskItem.swift */,
 				A1000017000000000000001 /* DiskSnapshot.swift */,
 				A1000019000000000000001 /* ChartDataPoint.swift */,
@@ -147,12 +166,15 @@
 		A1000011000000000000001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				B26010260000000000000201 /* RecordingSettings.swift */,
+				B26010260000000000000101 /* UsageAnalysisService.swift */,
 				A1000021000000000000001 /* DiskScanService.swift */,
 				A1000023000000000000001 /* StorageService.swift */,
 				A1000025000000000000001 /* ChartDataService.swift */,
 				A1000037000000000000001 /* SnapshotScheduler.swift */,
 				A1000043000000000000001 /* PermissionManager.swift */,
 				A1000045000000000000001 /* Logger.swift */,
+				A1000091000000000000001 /* UpdateService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -170,11 +192,13 @@
 		A1000013000000000000001 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				B26010260000000000000301 /* GrowthDashboardView.swift */,
 				A1000004000000000000001 /* ContentView.swift */,
 				A1000031000000000000001 /* DiskUsageListView.swift */,
 				A1000033000000000000001 /* DiskItemRow.swift */,
 				A1000035000000000000001 /* StatisticsView.swift */,
 				A1000041000000000000001 /* WelcomeView.swift */,
+				A1000093000000000000001 /* UpdateControls.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -182,6 +206,7 @@
 		A1000048000000000000001 /* DiskHogTests */ = {
 			isa = PBXGroup;
 			children = (
+				B26010260000000000000401 /* GrowthAnalysisTests.swift */,
 				A1000051000000000000001 /* DiskScanServiceTests.swift */,
 				A1000053000000000000001 /* StorageServiceTests.swift */,
 				A1000055000000000000001 /* ChartDataServiceTests.swift */,
@@ -189,6 +214,7 @@
 				A1000059000000000000001 /* StatisticsViewModelTests.swift */,
 				A1000082000000000000001 /* PermissionManagerTests.swift */,
 				A1000086000000000000001 /* ContentViewModelTests.swift */,
+				A1000095000000000000001 /* UpdateServiceTests.swift */,
 			);
 			path = DiskHogTests;
 			sourceTree = "<group>";
@@ -217,6 +243,7 @@
 			dependencies = (
 			);
 			name = DiskHog;
+			packageProductDependencies = (A1000097000000000000001 /* Sparkle */,);
 			productName = DiskHog;
 			productReference = A1000000000000000000001 /* DiskHog.app */;
 			productType = "com.apple.product-type.application";
@@ -312,6 +339,7 @@
 			);
 			mainGroup = A0999998000000000000001;
 			productRefGroup = A0999997000000000000001 /* Products */;
+			packageReferences = (A1000098000000000000001 /* Sparkle */,);
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -352,6 +380,10 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B26010260000000000000302 /* GrowthDashboardView.swift in Sources */,
+				B26010260000000000000202 /* RecordingSettings.swift in Sources */,
+				B26010260000000000000102 /* UsageAnalysisService.swift in Sources */,
+				B26010260000000000000002 /* UsageAnalysis.swift in Sources */,
 				A1000003000000000000001 /* ContentView.swift in Sources */,
 				A1000001000000000000001 /* DiskHogApp.swift in Sources */,
 				A1000014000000000000001 /* DiskItem.swift in Sources */,
@@ -371,6 +403,8 @@
 				A1000040000000000000001 /* WelcomeView.swift in Sources */,
 				A1000042000000000000001 /* PermissionManager.swift in Sources */,
 				A1000044000000000000001 /* Logger.swift in Sources */,
+				A1000092000000000000001 /* UpdateControls.swift in Sources */,
+				A1000090000000000000001 /* UpdateService.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -378,6 +412,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B26010260000000000000402 /* GrowthAnalysisTests.swift in Sources */,
 				A1000050000000000000001 /* DiskScanServiceTests.swift in Sources */,
 				A1000052000000000000001 /* StorageServiceTests.swift in Sources */,
 				A1000054000000000000001 /* ChartDataServiceTests.swift in Sources */,
@@ -385,6 +420,7 @@
 				A1000058000000000000001 /* StatisticsViewModelTests.swift in Sources */,
 				A1000081000000000000001 /* PermissionManagerTests.swift in Sources */,
 				A1000085000000000000001 /* ContentViewModelTests.swift in Sources */,
+				A1000094000000000000001 /* UpdateServiceTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -397,6 +433,21 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+        A1000098000000000000001 /* Sparkle */ = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/sparkle-project/Sparkle";
+            requirement = {kind = exactVersion; version = 2.10.0; };
+        };
+/* End XCRemoteSwiftPackageReference section */
+/* Begin XCSwiftPackageProductDependency section */
+        A1000097000000000000001 /* Sparkle */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = A1000098000000000000001 /* Sparkle */;
+            productName = Sparkle;
+        };
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		A0999990000000000000001 /* Debug */ = {
@@ -530,7 +581,7 @@
 				CODE_SIGN_ENTITLEMENTS = DiskHog/DiskHog.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -541,7 +592,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -558,7 +609,7 @@
 				CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_ASSET_PATHS = "";
 				CLANG_COVERAGE_MAPPING = NO;
 				ENABLE_CODE_COVERAGE = NO;
@@ -572,7 +623,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHog;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -585,10 +636,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -602,10 +653,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -618,10 +669,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -634,10 +685,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 13.0;
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.diskhog.DiskHogUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

@@ -5,7 +5,7 @@
 #
 # Distribution signing:
 #   DEVELOPER_ID_APPLICATION="Developer ID Application: Name (TEAMID)" ./scripts/build-release.sh
-# Optional:
+# Required for Developer ID signing:
 #   DEVELOPMENT_TEAM="TEAMID"
 #
 # Without DEVELOPER_ID_APPLICATION, the script keeps using ad-hoc signing for local builds.
@@ -35,13 +35,15 @@ fi
 
 # Clean build folder
 echo "🧹 Cleaning build folder..."
-xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release
+xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Release -derivedDataPath ./build
 
 	BUILD_ARGS=(
 	    -project DiskHog.xcodeproj
 	    -scheme DiskHog
 	    -configuration Release
 	    -derivedDataPath ./build
+	    -destination "generic/platform=macOS"
+	    -disableAutomaticPackageResolution
 	    ENABLE_CODE_COVERAGE=NO
 	    CLANG_COVERAGE_MAPPING=NO
 	    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
@@ -56,7 +58,8 @@ else
     BUILD_ARGS+=(
         CODE_SIGN_IDENTITY="$SIGNING_IDENTITY"
         CODE_SIGN_STYLE=Manual
-        OTHER_CODE_SIGN_FLAGS="--timestamp --options=runtime"
+        # Sign all nested code inside-out after building, in sign-sparkle.sh.
+        CODE_SIGNING_ALLOWED=NO
     )
 
     if [ -n "${DEVELOPMENT_TEAM:-}" ]; then
@@ -67,6 +70,10 @@ fi
 # Build the application.
 echo "🔨 Building application..."
 xcodebuild build "${BUILD_ARGS[@]}"
+
+if [ "$SIGNING_IDENTITY" != "-" ]; then
+    "$SCRIPT_DIR/sign-sparkle.sh" "$APP_PATH"
+fi
 
 echo "🔎 Verifying application signature..."
 codesign --verify --deep --strict --verbose=2 "$APP_PATH"

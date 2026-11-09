@@ -1,0 +1,169 @@
+{
+  "logFormatVersion": 1,
+  "jobId": "1d6cf5b4-4ea9-47c3-b5b5-d38f02a7e1ef",
+  "status": "Accepted",
+  "statusSummary": "Ready for distribution",
+  "statusCode": 0,
+  "archiveFilename": "submission.zip",
+  "uploadDate": "2026-10-21T15:16:27.107Z",
+  "sha256": "845b8f9ecbaea1d15f45432275ab4d6abdbae6635da91282a459522585ed45da",
+  "ticketContents": [
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "271d457a00e2b00832541c12ad5a85d9e31104b3",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "d8c7b2e4dbc7ffe2ca10862c6a22e600f1ad995e",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "271d457a00e2b00832541c12ad5a85d9e31104b3",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "d8c7b2e4dbc7ffe2ca10862c6a22e600f1ad995e",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "271d457a00e2b00832541c12ad5a85d9e31104b3",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/Updater.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "d8c7b2e4dbc7ffe2ca10862c6a22e600f1ad995e",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Installer.xpc",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "41dec25a9bc7e9da6cc155f77ad7ce4fe274dc51",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Installer.xpc",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "898a46a938f3df7b38d2503dc6d329e7ade4e4d6",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "6d972bf9f7f977e2ca05a92b2b5373828db0a131",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "0160b2ed941b2aeabca58f5a479312ac1ac6e334",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "c049ba4e07e0226e38b1a5626efb8f9de67f1a7e",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "d461c3fed24d7dafdb959dc1e1e5f62e310a2c48",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/Autoupdate",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "331e915471cdcfe960acbeaf18441a0dad7f5d0e",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/Autoupdate",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "530bd54874426ae66daaab74bf834258a829195d",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Downloader.xpc",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "f1bb016c0c18334bde5bb15e1026ca00cc8a13b8",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/Current/XPCServices/Downloader.xpc",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "931d7e5542df1ea94c015ddfc4201418b349a38b",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/MacOS/DiskHog",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "c049ba4e07e0226e38b1a5626efb8f9de67f1a7e",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/MacOS/DiskHog",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "d461c3fed24d7dafdb959dc1e1e5f62e310a2c48",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "331e915471cdcfe960acbeaf18441a0dad7f5d0e",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "530bd54874426ae66daaab74bf834258a829195d",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "6d972bf9f7f977e2ca05a92b2b5373828db0a131",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "0160b2ed941b2aeabca58f5a479312ac1ac6e334",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "f1bb016c0c18334bde5bb15e1026ca00cc8a13b8",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "931d7e5542df1ea94c015ddfc4201418b349a38b",
+      "arch": "arm64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "41dec25a9bc7e9da6cc155f77ad7ce4fe274dc51",
+      "arch": "x86_64"
+    },
+    {
+      "path": "submission.zip/DiskHog.app/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer",
+      "digestAlgorithm": "SHA-256",
+      "cdhash": "898a46a938f3df7b38d2503dc6d329e7ade4e4d6",
+      "arch": "arm64"
+    }
+  ],
+  "issues": null
+}

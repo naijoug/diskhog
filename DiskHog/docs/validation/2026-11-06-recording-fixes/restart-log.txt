@@ -1,0 +1,9 @@
+[07:50:29] [INFO] StorageService 初始化成功: /Users/guojian/Library/Application Support/DiskHog
+[07:50:29] [INFO] 快照调度器已启动
+[07:50:29] [INFO] 加载快照
+[07:50:29] [INFO] 找到 6 个快照文件
+[07:50:31] [INFO] 成功加载 6 个快照
+[07:50:31] [INFO] ✅ 检测到完全磁盘访问权限 (TCC.db 可读)
+[07:50:31] [INFO] 今日快照已存在，跳过创建
+[07:51:29] [INFO] ✅ 检测到完全磁盘访问权限 (TCC.db 可读)
+[07:51:29] [INFO] 今日快照已存在，跳过创建

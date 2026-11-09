@@ -1,0 +1,24 @@
+Test Suite 'ChartDataServiceTests' passed at 2026-11-06 00:48:11.222.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.014 (0.019) seconds
+Test Suite 'ContentViewModelTests' passed at 2026-11-06 00:48:11.235.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.012 (0.013) seconds
+Test Suite 'DiskScanServiceTests' passed at 2026-11-06 00:48:13.288.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 2.048 (2.053) seconds
+Test Suite 'DiskUsageViewModelTests' passed at 2026-11-06 00:48:16.869.
+	 Executed 23 tests, with 0 failures (0 unexpected) in 3.569 (3.580) seconds
+Test Suite 'GrowthAnalysisTests' passed at 2026-11-06 00:48:17.404.
+	 Executed 21 tests, with 0 failures (0 unexpected) in 0.530 (0.535) seconds
+Test Suite 'PermissionManagerTests' passed at 2026-11-06 00:48:17.431.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.024 (0.027) seconds
+Test Suite 'StatisticsViewModelTests' passed at 2026-11-06 00:48:19.454.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 2.016 (2.024) seconds
+Test Suite 'StorageServiceTests' passed at 2026-11-06 00:48:20.072.
+	 Executed 25 tests, with 0 failures (0 unexpected) in 0.605 (0.617) seconds
+Test Suite 'UpdateServiceTests' passed at 2026-11-06 00:48:20.090.
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.014 (0.017) seconds
+Test Suite 'DiskHogTests.xctest' passed at 2026-11-06 00:48:20.090.
+	 Executed 135 tests, with 0 failures (0 unexpected) in 8.832 (8.888) seconds
+Test Suite 'All tests' passed at 2026-11-06 00:48:20.091.
+	 Executed 135 tests, with 0 failures (0 unexpected) in 8.832 (8.889) seconds
+** TEST SUCCEEDED **
+Full log SHA256 5cb83fd3e75a9be39cce4ea43a0d9ddf22d6c51605b9ab1c2f7931c8068262c6

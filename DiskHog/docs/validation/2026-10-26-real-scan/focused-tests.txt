@@ -1,0 +1,64 @@
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -destination platform=macOS -derivedDataPath /private/tmp/diskhog-daily-build -clonedSourcePackagesDirPath /private/tmp/rememberme-updater-packages -disableAutomaticPackageResolution "-only-testing:DiskHogTests/GrowthAnalysisTests" "-only-testing:DiskHogTests/ContentViewModelTests" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_UITestingUsesIsolatedStorageWithoutScheduler]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_UITestingUsesIsolatedStorageWithoutScheduler]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_UnitTestHostUsesIsolatedStorageWithoutScheduler]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_UnitTestHostUsesIsolatedStorageWithoutScheduler]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_WhenDependencyCreationFails_StoresStartupError]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_WhenDependencyCreationFails_StoresStartupError]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_WhenDependencyCreationSucceeds_StoresDependencies]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testAppBootstrap_WhenDependencyCreationSucceeds_StoresDependencies]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testHandlePermissionChange_WhenGranted_HidesWelcome]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testHandlePermissionChange_WhenGranted_HidesWelcome]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testInit_WithStartInStatistics_SelectsStatisticsTab]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testInit_WithStartInStatistics_SelectsStatisticsTab]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testInitialState_KeepsPermissionGateClosedUntilAccessIsChecked]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testInitialState_KeepsPermissionGateClosedUntilAccessIsChecked]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_AfterFirstLaunchWithoutPermission_ShowsWelcome]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_AfterFirstLaunchWithoutPermission_ShowsWelcome]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_AfterFirstLaunchWithPermission_HidesWelcome]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_AfterFirstLaunchWithPermission_HidesWelcome]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_InUITesting_DisablesWelcomeAndGrantsPermission]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_InUITesting_DisablesWelcomeAndGrantsPermission]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_OnFirstLaunch_ShowsWelcome]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testRefreshPermissionStatus_OnFirstLaunch_ShowsWelcome]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.ContentViewModelTests testSelectTab_UpdatesSelectedTab]' started.
+Test Case '-[DiskHogTests.ContentViewModelTests testSelectTab_UpdatesSelectedTab]' passed (0.000 seconds).
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.014 (0.016) seconds
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' passed (0.571 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCapacityEstimateRoundTripsWithoutChangingRawFreeOrLegacyDecoding]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCapacityEstimateRoundTripsWithoutChangingRawFreeOrLegacyDecoding]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' passed (0.023 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' passed (0.012 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' passed (0.034 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' passed (0.008 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' passed (0.001 seconds).
+	 Executed 16 tests, with 0 failures (0 unexpected) in 0.661 (0.664) seconds
+	 Executed 28 tests, with 0 failures (0 unexpected) in 0.675 (0.681) seconds
+	 Executed 28 tests, with 0 failures (0 unexpected) in 0.675 (0.682) seconds
+	/tmp/diskhog-daily-build/Logs/Test/Test-DiskHog-2026.10.26_21-28-16--0700.xcresult
+** TEST SUCCEEDED **
+Full log SHA256: 03c1d5a2e9ab3116d4baeac4bbffe85caa1607a7948c327c0251bae620e83c87

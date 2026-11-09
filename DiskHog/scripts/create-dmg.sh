@@ -17,7 +17,8 @@ cd "$PROJECT_ROOT"
 
 APP_NAME="DiskHog"
 APP_PATH="./build/Build/Products/Release/${APP_NAME}.app"
-DMG_NAME="${APP_NAME}-1.0.dmg"
+APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")"
+DMG_NAME="${APP_NAME}-${APP_VERSION}.dmg"
 VOLUME_NAME="${APP_NAME}"
 DMG_TEMP="${APP_NAME}-temp.dmg"
 SIGNING_IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
@@ -45,6 +46,11 @@ trap cleanup EXIT
 
 echo "📦 Creating DMG installer for ${APP_NAME}..."
 
+if [ "$REQUIRE_DMG_SIGN" = "1" ] && { [ -z "$SIGNING_IDENTITY" ] || [ "$SKIP_DMG_SIGN" = "1" ]; }; then
+    echo "Distribution requires a signed DMG; refusing SKIP_DMG_SIGN."
+    exit 1
+fi
+
 if [ -z "$SIGNING_IDENTITY" ] && [ "$SKIP_DMG_SIGN" != "1" ]; then
     if [ "$REQUIRE_DMG_SIGN" = "1" ]; then
         echo "❌ Error: DEVELOPER_ID_APPLICATION is required for this packaging run."
@@ -69,7 +75,7 @@ echo "📁 Using temporary directory: $TEMP_DIR"
 
 # Copy app to temp directory
 echo "📋 Copying application..."
-cp -R "$APP_PATH" "$TEMP_DIR/"
+ditto "$APP_PATH" "$TEMP_DIR/${APP_NAME}.app"
 
 # Create Applications symlink
 echo "🔗 Creating Applications symlink..."
@@ -122,7 +128,9 @@ end run
 EOF
 
 # Run AppleScript (may fail if Finder automation not allowed, that's ok)
-osascript "$DMG_SCRIPT" "$MOUNT_DIR" 2>/dev/null || echo "⚠️  Could not set DMG appearance (Finder automation may not be allowed)"
+if [ "${CONFIGURE_DMG_FINDER:-0}" = 1 ]; then
+    osascript "$DMG_SCRIPT" "$MOUNT_DIR" 2>/dev/null || echo "Finder appearance configuration skipped"
+fi
 
 # Unmount
 echo "💾 Finalizing DMG..."

@@ -149,8 +149,8 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 - [ ] Distribution package created with `./DiskHog/scripts/build-and-package.sh --notarize --yes`
 - [ ] Notarization completed successfully
 - [ ] Any failed or rejected notarization prints the Apple notary log before the script exits
-- [ ] Notarization ticket stapled to DMG: `xcrun stapler validate ./DiskHog/DiskHog-1.0.dmg`
-- [ ] Gatekeeper accepts the DMG: `spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.0.dmg`
+- [ ] Notarization ticket stapled to DMG: `xcrun stapler validate ./DiskHog/DiskHog-1.1.0.dmg`
+- [ ] Gatekeeper accepts the DMG: `spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.1.0.dmg`
 
 ### Clean-Account Verification
 - [ ] Fresh macOS user has no prior `~/Library/Application Support/DiskHog/` state
@@ -175,10 +175,24 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 - [ ] Permission denials are handled gracefully
 - [ ] No unauthorized file access
 
+## Automatic Update Acceptance
+
+- [ ] The release build number is higher than all published stable builds
+- [ ] The application and DMG are both notarized and stapled
+- [ ] Sparkle verifies the signed appcast and ZIP; tampered inputs are rejected
+- [ ] The public feed references the correct fixed-version download and size
+- [ ] Update from the prior installed version completes and relaunches
+- [ ] Existing history remains readable after upgrading
+- [ ] Offline, insufficient-space and read-only-installation failures are recoverable
+- [ ] The automatic-check preference persists and manual checking works
+- [ ] Latest assets and SHA256SUMS match the tested candidate
+
+See [Automatic Updates](./AUTO_UPDATES.md) for the signed candidate and draft workflow.
+
 ## Distribution Checklist
 
 ### Files to Distribute
-- [ ] DiskHog-1.0.dmg (or current version)
+- [ ] DiskHog-1.1.0.dmg (or current version)
 - [ ] README.md or user guide
 - [ ] LICENSE file
 - [ ] Release notes

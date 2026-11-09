@@ -2,10 +2,10 @@
 
 DiskHog is a native macOS menu bar app built with SwiftUI for answering two questions quickly:
 
-- What is taking up space in my home directory right now?
-- How has disk usage changed over time?
+- Which applications and directories are taking up space?
+- Which ones have grown since the previous recorded day?
 
-The architecture and development instructions below were checked against the code on September 20, 2026. Documentation review does not certify a release build.
+Daily recording and growth analysis were added on October 26, 2026. See [Daily Recording](DiskHog/docs/DAILY_RECORDING.md) for exact scan scope, measurement, and limitations. Documentation review does not certify a release build.
 
 ## Current Architecture
 
@@ -14,9 +14,9 @@ DiskHog is organized as a small SwiftUI MVVM application with explicit service b
 - `DiskHog/DiskHog/DiskHogApp.swift` exposes the app through `MenuBarExtra` and owns `AppBootstrap`, which creates shared dependencies and the snapshot scheduler, or presents an initialization error.
 - `ContentViewModel` owns top-level app state such as permission gating and tab selection.
 - `DiskUsageViewModel` drives scanning, navigation, refresh, and snapshot creation for the disk usage screen.
-- `StatisticsViewModel` loads persisted snapshots and transforms them into chart-ready data through `ChartDataService`.
+- `GrowthWorkspace` presents the production overview, application details, directory analysis and settings. `UsageAnalysisService` captures aggregates and `UsageComparison` computes changes; the earlier statistics/list screens remain available for legacy previews and tests.
 - `PermissionManager`, `DiskScanService`, `StorageService`, `ChartDataService`, and `SnapshotScheduler` form the service layer.
-- `AppDependencies` keeps the scheduler, disk-usage screen, and statistics screen on the same storage, scan, and chart service instances. Storage is accessed through `SnapshotStoring`; previews and test startup use its in-memory implementation, and test startup disables the scheduler.
+- `AppDependencies` shares one recorder across the menu bar and resizable analysis window. Storage is accessed through `SnapshotStoring`; previews and test startup use in-memory storage and disable background recording.
 - `DiskHogTests` covers the service and view-model layers; `DiskHogUITests` keeps a small smoke-test layer around launch and navigation.
 
 ## Repository Layout
@@ -85,16 +85,26 @@ For a focused change, select its test class. See the [Testing Guide](DiskHog/doc
 
 This creates a local Release DMG and includes configuration verification and a startup smoke test. Use [Build and Packaging](DiskHog/docs/BUILD_README.md) for individual helpers and the [Release Process](DiskHog/docs/BUILD_CONFIGURATION.md#release-process) for Developer ID signing and notarization.
 
+To build a signed, notarized candidate with automatic update support using the authorized Loom Keychain identity/profile:
+
+```bash
+./DiskHog/scripts/release.sh
+# Optionally upload the verified candidate to a GitHub draft:
+./DiskHog/scripts/release.sh --draft
+```
+
+See [Automatic Updates and Signed Releases](DiskHog/docs/AUTO_UPDATES.md) for versioning, key storage, release assets, and upgrade acceptance. Version 1.0 requires one manual installation to gain update support.
+
 ## Runtime Notes
 
-- Real disk scans target top-level files and directories in the current user's home directory and rely on Full Disk Access for the best results.
-- Real scans include hidden files and directories so common disk consumers such as dot-directories and Trash data are counted.
-- Initial scans, refresh, and directory drill-down can be canceled from the loading state without persisting a partial snapshot.
-- Partial scans surface a warning and do not write historical snapshots; charts are based on complete scan snapshots only.
-- UI tests avoid live permission prompts with `--ui-testing` and can start directly in the statistics tab with `--ui-testing-statistics`.
-- `smoke-launch.sh` runs a built app outside XCTest and catches startup crashes without relying on macOS UI automation.
-- Snapshots are persisted as compact top-level summaries in JSON under `~/Library/Application Support/DiskHog/`. Existing snapshots remain readable, and save failures are shown in the disk-usage screen.
-- The menu bar app schedules an hourly daily-snapshot check, cancels background work when the scheduler stops, avoids overlapping checks, and trims history older than 90 days.
+- The menu bar opens a resizable **空间变化** window with daily trends, application/directory growth rankings, detail paths, and recording settings.
+- Enable **登录时启动 DiskHog** in Settings for unattended recording after login. The running menu bar app checks at launch, wake/session activity, and date changes; closing the analysis window leaves recording active, while quitting stops it.
+- A complete automatic scan establishes one baseline per local day. Manual scans update a separate latest record. Cancellation, lost permission or incomplete scans do not create history.
+- Default scan roots are the home directory including hidden items and `/Applications`; system `/Library` is an explicit opt-in in Settings. This does not cover all users, protected system data or external disks. New records use file allocated space to handle sparse virtual disks; legacy logical records are labeled and not mixed into growth comparisons; see [scope and measurement](DiskHog/docs/DAILY_RECORDING.md#scope-and-measurement).
+- Comparisons use the previous comparable day. Missing dates stay missing; old JSON remains readable without inventing application-level history.
+- Local JSON in `~/Library/Application Support/DiskHog/` retains 90 days of daily records and at most one latest manual result.
+- Use `--ui-testing --ui-testing-growth` for isolated samples of the new interface; these flags do not validate real permissions or login startup.
+- From 1.1.0, Sparkle checks for updates every six hours; the menu bar offers manual checks and an opt-out. Installing and restarting requires user confirmation.
 
 ## Documentation Map
 
