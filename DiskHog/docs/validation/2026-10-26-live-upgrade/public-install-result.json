@@ -1,0 +1,9 @@
+{
+  "source": "original production SUFeedURL; no feed override, no GitHub credentials",
+  "oldPID": "85014",
+  "newPID": "85038",
+  "installedVersion": "1.1.0",
+  "installedBuild": "2",
+  "bundleMatchesPublishedArchive": true,
+  "currentVersionProbeExit": 4
+}

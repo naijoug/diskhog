@@ -14,13 +14,17 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$PROJECT_ROOT"
 
 APP_NAME="DiskHog"
-DMG_PATH="./${APP_NAME}-1.0.dmg"
+DMG_PATH=""
+CREATE_UPDATES=0
 RUN_NOTARIZATION=0
 NON_INTERACTIVE=0
 NOTARY_PROFILE="${NOTARY_PROFILE:-DiskHogNotary}"
 
 for arg in "$@"; do
     case "$arg" in
+        --updates)
+            CREATE_UPDATES=1
+            ;;
         --notarize)
             RUN_NOTARIZATION=1
             ;;
@@ -28,11 +32,11 @@ for arg in "$@"; do
             NON_INTERACTIVE=1
             ;;
         --help|-h)
-            echo "Usage: ./scripts/build-and-package.sh [--notarize] [--yes]"
+            echo "Usage: ./scripts/build-and-package.sh [--notarize] [--updates] [--yes]"
             echo ""
             echo "Environment:"
             echo "  DEVELOPER_ID_APPLICATION  Developer ID Application signing identity"
-            echo "  DEVELOPMENT_TEAM          Optional Apple Developer team ID"
+            echo "  DEVELOPMENT_TEAM          Apple Developer team ID for distribution"
             echo "  NOTARY_PROFILE            notarytool keychain profile (default: DiskHogNotary)"
             echo "  SKIP_DMG_SIGN=1           allow local unsigned DMG packaging"
             echo "  SKIP_SMOKE_LAUNCH=1       skip app startup smoke test"
@@ -46,7 +50,15 @@ for arg in "$@"; do
     esac
 done
 
+if [ "$CREATE_UPDATES" = "1" ] && [ "$RUN_NOTARIZATION" != "1" ]; then
+    echo '--updates requires --notarize; unsigned updates are never generated.'
+    exit 1
+fi
 if [ "$RUN_NOTARIZATION" = "1" ]; then
+    if [ "${SKIP_DMG_SIGN:-0}" = 1 ] || [ "${SKIP_SMOKE_LAUNCH:-0}" = 1 ]; then
+        echo 'Distribution cannot skip DMG signing or startup verification.'
+        exit 1
+    fi
     if [ -z "${DEVELOPER_ID_APPLICATION:-}" ]; then
         echo "❌ --notarize requires DEVELOPER_ID_APPLICATION to be set."
         exit 1
@@ -70,6 +82,10 @@ echo "🚀 DiskHog Complete Build and Package Process"
 echo "=============================================="
 echo ""
 
+if [ "$CREATE_UPDATES" = "1" ]; then
+    "$SCRIPT_DIR/prepare-updates.sh" --preflight
+fi
+
 # Step 1: Verify configuration
 echo "Step 1: Verifying build configuration..."
 "$SCRIPT_DIR/verify-build-config.sh"
@@ -89,6 +105,8 @@ fi
 echo ""
 echo "Step 2: Building release..."
 "$SCRIPT_DIR/build-release.sh"
+APP_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' ./build/Build/Products/Release/DiskHog.app/Contents/Info.plist)"
+DMG_PATH="./${APP_NAME}-${APP_VERSION}.dmg"
 echo ""
 
 # Step 3: Smoke-test built app launch
@@ -99,6 +117,12 @@ else
     "$SCRIPT_DIR/smoke-launch.sh"
 fi
 echo ""
+
+# Staple the app itself so the update ZIP contains an offline-verifiable app.
+if [ "$RUN_NOTARIZATION" = "1" ]; then
+    NOTARY_EVIDENCE_DIR="$PROJECT_ROOT/build/notary-evidence" \
+        "$SCRIPT_DIR/notarize-and-staple.sh" "$PROJECT_ROOT/build/Build/Products/Release/DiskHog.app"
+fi
 
 # Step 4: Create DMG
 echo ""
@@ -114,8 +138,12 @@ echo ""
 if [ "$RUN_NOTARIZATION" = "1" ]; then
     echo ""
     echo "Step 5: Notarizing and stapling DMG..."
-    "$SCRIPT_DIR/notarize-and-staple.sh" "$DMG_PATH"
+    NOTARY_EVIDENCE_DIR="$PROJECT_ROOT/build/notary-evidence" "$SCRIPT_DIR/notarize-and-staple.sh" "$DMG_PATH"
     echo ""
+fi
+
+if [ "$CREATE_UPDATES" = "1" ]; then
+    "$SCRIPT_DIR/prepare-updates.sh"
 fi
 
 # Step 6: Summary

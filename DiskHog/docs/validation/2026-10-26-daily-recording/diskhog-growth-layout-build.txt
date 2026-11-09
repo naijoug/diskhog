@@ -1,0 +1,3 @@
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild build -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -destination platform=macOS -derivedDataPath /private/tmp/diskhog-daily-build -clonedSourcePackagesDirPath /private/tmp/rememberme-updater-packages -disableAutomaticPackageResolution CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+** BUILD SUCCEEDED **
+Full log SHA256: c876a9d3094ed29e28da76b26af69f7d95c2b9d364dede01f1a08b82d97c6a03

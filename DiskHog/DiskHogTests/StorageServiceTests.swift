@@ -10,6 +10,45 @@ import XCTest
 
 final class StorageServiceTests: XCTestCase {
     @MainActor
+    func testBackgroundSaveLoadsHistoryOnceAndPreservesBaselineAndManualRecords() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manager = BackgroundStorageFileManager()
+        let storage = try StorageService(appSupportDirectory: directory, fileManager: manager)
+        let old = DiskSnapshot(date: Date().addingTimeInterval(-100 * 86400), totalSize: 100, availableSize: 20, topItems: [], source: .automatic)
+        let baseline = DiskSnapshot(date: Date(), totalSize: 100, availableSize: 30, topItems: [], source: .automatic)
+        let replacement = DiskSnapshot(date: Date(), totalSize: 100, availableSize: 40, topItems: [], source: .automatic)
+        let manual = DiskSnapshot(date: Date(), totalSize: 100, availableSize: 50, topItems: [], source: .manual)
+        _ = try await storage.saveAndPrune(old, olderThan: 0)
+        let before = manager.listCount
+        let saved = try await storage.saveAndPrune(baseline, olderThan: 90)
+        XCTAssertEqual(manager.listCount - before, 1, "Saving and retention must share one history load")
+        XCTAssertEqual(saved.history.map(\.id), [baseline.id])
+        XCTAssertNil(saved.cleanupWarning)
+        async let first = storage.saveAndPrune(replacement, olderThan: 90)
+        async let second = storage.saveAndPrune(manual, olderThan: 90)
+        _ = try await (first, second)
+        let loaded = try await storage.loadHistory()
+        XCTAssertEqual(Set(loaded.map(\.id)), Set([baseline.id, manual.id]))
+    }
+
+    @MainActor
+    func testCancelledBackgroundSaveDoesNotWriteHistory() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = try StorageService(appSupportDirectory: directory)
+        let snapshot = DiskSnapshot(date: Date(), totalSize: 100, availableSize: 30, topItems: [], source: .automatic)
+        let task = Task { try await storage.saveAndPrune(snapshot, olderThan: 90) }
+        task.cancel()
+        do {
+            _ = try await task.value
+            XCTFail("A cancelled save must not write a baseline")
+        } catch is CancellationError {}
+        let loaded = try await storage.loadHistory()
+        XCTAssertTrue(loaded.isEmpty)
+    }
+
+    @MainActor
     final class MockDiskScanService: DiskScanning {
         var topLevelDirectories: [URL] = []
         var topLevelItems: [URL]?
@@ -573,5 +612,20 @@ final class StorageServiceTests: XCTestCase {
             availableSize: 500000,
             topItems: [testItem]
         )
+    }
+}
+
+private final class BackgroundStorageFileManager: FileManager {
+    private(set) var listCount = 0
+
+    override func contentsOfDirectory(at url: URL, includingPropertiesForKeys keys: [URLResourceKey]?, options mask: FileManager.DirectoryEnumerationOptions = []) throws -> [URL] {
+        XCTAssertFalse(Thread.isMainThread, "Production history I/O must not block the UI")
+        listCount += 1
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
+    }
+
+    override func removeItem(at url: URL) throws {
+        XCTAssertFalse(Thread.isMainThread)
+        try super.removeItem(at: url)
     }
 }

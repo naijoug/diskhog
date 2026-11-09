@@ -1,0 +1,7 @@
+Full-log SHA-256: 2354218e7b89dbc7dea6399c0abda34a99fd4210da0799d08f73faef558f2a3c
+Source log: /tmp/diskhog-release-1.1.0-final.log
+
+2026-10-21 08:13:06.674 appintentsmetadataprocessor[78440:7937098] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+** BUILD SUCCEEDED **
+✅ DiskHog stayed alive for 5s.
+Notarization not accepted (status: unknown; submission: unknown). Evidence: /Users/guojian/Workspace/naijoug/diskhog/DiskHog/build/notary-evidence/DiskHog.app.kh1Iw9/submission.json

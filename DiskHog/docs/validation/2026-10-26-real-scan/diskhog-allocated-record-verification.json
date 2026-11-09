@@ -1,0 +1,48 @@
+{
+  "measurement": "allocated-bytes-v2-depth5",
+  "verifiedAt": "2026-10-27T06:36:05.143842+00:00",
+  "snapshotFile": "latest_manual.json",
+  "capturedAt": "2026-10-27T06:34:54Z",
+  "source": "manual",
+  "scope": [
+    "/Applications",
+    "/Users/guojian"
+  ],
+  "totalBytes": 994662584320,
+  "rawFreeBytes": 234031603712,
+  "importantAvailableBytes": 278505718163,
+  "applicationCount": 101,
+  "directoryCount": 89205,
+  "applicationSumsConsistent": true,
+  "checks": [
+    {
+      "name": "Docker",
+      "kind": "application",
+      "locations": 3,
+      "recordedBytes": 16690225152,
+      "independentBytes": 16690225152,
+      "differenceBytes": 0,
+      "fileCount": 483,
+      "errorCount": 0
+    },
+    {
+      "name": "Sublime Text",
+      "kind": "application",
+      "locations": 4,
+      "recordedBytes": 149692416,
+      "independentBytes": 149692416,
+      "differenceBytes": 0,
+      "fileCount": 276,
+      "errorCount": 0
+    },
+    {
+      "name": "Downloads",
+      "kind": "directory",
+      "recordedBytes": 6675542016,
+      "independentBytes": 6675542016,
+      "differenceBytes": 0,
+      "fileCount": 165936,
+      "errorCount": 0
+    }
+  ]
+}

@@ -4,7 +4,7 @@ This guide is for contributors who need to become productive in the repository q
 
 ## What You Are Looking At
 
-DiskHog is a macOS menu bar utility that scans the current user's home directory, surfaces the largest folders and files, and stores daily snapshots for historical charts.
+DiskHog is a macOS menu bar utility with a resizable growth-analysis window. It records complete daily application/directory aggregates for the home directory and `/Applications`, with system `/Library` available as an explicit opt-in. See [Daily Recording](../DAILY_RECORDING.md) for login startup, exact scope and limitations.
 
 The app is intentionally small:
 

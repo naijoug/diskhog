@@ -224,6 +224,29 @@ final class DiskScanServiceTests: XCTestCase {
 
     // MARK: - 测试缓存机制
 
+    func testMountedFilesystemsAreExcludedAtEveryDisplayDepth() async throws {
+        let mount = testDirectory.appendingPathComponent("nested/mount", isDirectory: true)
+        try FileManager.default.createDirectory(at: mount, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4096).write(to: mount.appendingPathComponent("external"))
+        try Data(repeating: 1, count: 64).write(to: testDirectory.appendingPathComponent("local"))
+        let mountPath = mount.standardizedFileURL.path
+        for measurement in [DiskSizeMeasurement.logical, .allocated] {
+            let scanner = DiskScanService(measurement: measurement, deviceIdentifier: { url in
+                let path = url.standardizedFileURL.path
+                XCTAssertFalse(path.hasPrefix(mountPath + "/"), "Do not descend into an excluded mount")
+                return path == mountPath ? 2 : 1
+            })
+            let localSize = try await scanner.scanDirectory(at: testDirectory.appendingPathComponent("local")).size
+            for depth in [0, 1, 5] {
+                let report = try await scanner.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+                XCTAssertTrue(report.isComplete, "An excluded volume must not invalidate today's baseline")
+                XCTAssertEqual(report.item.size, localSize)
+                XCTAssertFalse(report.item.children?.first { $0.name == "nested" }?.children?.contains { $0.name == "mount" } ?? false)
+            }
+            XCTAssertEqual(try scanner.calculateDirectorySize(at: testDirectory), localSize)
+        }
+    }
+
     func testLargeHiddenDirectoryTree_ReportsExactTotalsAtBothDisplayDepths() async throws {
         let payload = Data(repeating: 0x41, count: 128)
         for directoryIndex in 0..<20 {

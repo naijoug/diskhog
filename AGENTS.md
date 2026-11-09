@@ -14,10 +14,10 @@ This file applies to the repository containing it and all subdirectories. Paths 
 ## Runtime Boundaries
 
 - `DiskHogApp` owns `AppBootstrap`, which creates shared `AppDependencies`, owns the `SnapshotScheduler`, and handles initialization failures.
-- `ContentView` owns permission gating and tab selection through `ContentViewModel`.
-- `DiskUsageListView` and `StatisticsView` own their view models and receive shared services from the app shell; persistence is exposed through `SnapshotStoring`.
-- The app scans the current user's home directory, including hidden items. Partial or canceled scans must not produce historical snapshots.
-- Preserve compatibility with existing snapshot JSON, or provide migration behavior when changing its format. History retention is currently 90 days.
+- `ContentView` owns permission gating through `ContentViewModel`. Production tab selection lives in `GrowthWorkspace`; the legacy screen tabs remain in `ContentViewModel` for previews and regression tests.
+- Production menu and analysis windows share one `SnapshotScheduler` through `AppDependencies`. `DiskUsageListView` and `StatisticsView` retain their legacy view models for previews/tests; persistence is exposed through `SnapshotStoring`.
+- Production captures the current user's home directory (including hidden items and personal Library) and `/Applications`; system `/Library` is an explicit opt-in setting. The UI must state this scope rather than claim full-disk coverage. Partial or canceled scans must not produce historical snapshots; manual results must not overwrite daily automatic baselines.
+- Production uses allocated file blocks for usage; old logical-size records remain readable and must not be compared as growth across measurement changes. Preserve compatibility with existing snapshot JSON, or provide migration behavior when changing its format. History retention is currently 90 days.
 - The app uses direct distribution with Full Disk Access; UI-test sample data does not validate real permissions or filesystem coverage.
 
 ## Working Rules

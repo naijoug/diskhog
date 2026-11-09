@@ -1,0 +1,22 @@
+{
+  "installedPath": "/Applications/DiskHog.app",
+  "version": "1.1.1",
+  "build": "3",
+  "executableSHA256": "5aca4a90a006c6fba23d934d415113fe7a9b7e48e93f29b75d50ab222bd5dbcd",
+  "snapshotFile": "snapshot_2026-11-06.json",
+  "snapshotDate": "2026-11-06T15:48:59Z",
+  "source": "automatic",
+  "startedAt": "2026-11-06T15:42:52Z",
+  "metric": "allocated-bytes-v3-depth5-same-device",
+  "scope": [
+    "/Applications",
+    "/Users/guojian"
+  ],
+  "analysisEntryCount": 91031,
+  "snapshotBytes": 39263188,
+  "snapshotSHA256": "1728734cf54ca4cabc8dfebd40dfb5af95b83241ab3501593e9cd9fb7bf4c528",
+  "preexistingHistoryUnchanged": true,
+  "restartKeptBaseline": true,
+  "loginRegistration": "enabled, allowed, notified",
+  "loginRegisteredURL": "file:///Applications/DiskHog.app/"
+}

@@ -1,15 +1,15 @@
 # DiskHog Architecture Guide
 
-This guide describes the implementation checked on September 20, 2026. Source paths in the module map are relative to `DiskHog/DiskHog/`.
+Daily recording and growth analysis were updated on October 26, 2026. The production flow is documented in [Daily Recording](../DAILY_RECORDING.md). The legacy view-model flows below remain for previews and regression coverage. Source paths in the module map are relative to `DiskHog/DiskHog/`.
 
 ## System Overview
 
 DiskHog is a menu bar macOS application that combines:
 
-- a permission-gated disk scanner for the current user's home directory
+- a permission-gated scanner for the home directory and `/Applications`, with opt-in system `/Library`
 - a lightweight persistence layer for daily snapshots
 - a statistics screen that converts snapshots into chart-ready series
-- an hourly background check that creates at most one snapshot per day
+- activity-driven daily recording, with a one-minute date check and optional login startup
 
 The codebase follows an MVVM-style split with a lightweight app-level dependency bundle shared across the scheduler and the primary screens.
 
@@ -24,7 +24,17 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - initialization failure renders `StartupErrorView` instead of silently substituting preview storage
   - UI-test mode opens a regular window with in-memory storage and no scheduler; `--ui-testing-menu-bar` retains the native menu-bar entry instead of opening that window; the XCTest host uses the same isolated bootstrap policy
 
-### Presentation
+### Application Updates
+
+`DiskHogApp` owns one `UpdateService` for the app lifetime, separate from storage/bootstrap so updates are available at the permission gate or after storage initialization failure. `UpdateControls` observes availability and user preferences. `SparkleUpdateDriver` wraps the pinned Sparkle controller and forwards callbacks to the main actor; background update notices appear in the menu bar without stealing focus. Updater creation is suppressed in tests, previews, and smoke mode. Update installation uses Sparkle's signed feed/archive checks and requires user confirmation. See [Automatic Updates](../AUTO_UPDATES.md).
+
+### Production Growth Analysis
+
+`AppDependencies.makeDefault()` creates one `SnapshotScheduler` with a `UsageCaptureService` and login settings adapter. The menu bar presents `MenuRecordingSummary`; the resizable analysis window presents `GrowthWorkspace` through the existing permission gate. `UsageAnalysisService` associates application bundles and data paths; `UsageComparison` uses stable IDs and comparable prior days. Closing a view does not cancel this shared capture. Test bootstrap never starts it.
+
+The former disk-usage and statistics screens below are retained for legacy previews/tests. Production uses the growth workspace; `--ui-testing-growth` exercises it with isolated samples.
+
+### Presentation (Legacy Screens)
 
 - `Views/ContentView.swift`
   - switches between onboarding and the main tab shell
@@ -61,7 +71,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - checks TCC database readability
   - falls back to protected directories such as Safari, Mail, and Messages
 - `DiskScanService`
-  - recursively scans the file system
+  - recursively scans the file system; production explicitly selects allocated file blocks, while legacy fixtures use logical lengths
   - keeps its synchronous helpers and file manager on the main actor; each detached scan creates its own file manager through a `@Sendable` factory, so file managers are not shared across actors or concurrent scans
   - includes hidden files and directories in scan totals
   - returns `DiskScanReport` coverage metadata for skipped paths
@@ -79,11 +89,11 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - converts snapshots into time-series points
   - groups top items into categories for pie-chart display
 - `SnapshotScheduler`
-  - checks hourly whether today's snapshot already exists
+  - production checks at launch and activity events; a one-minute timer checks the date without repeatedly scanning
   - owns one task per check, coalesces overlapping requests, and cancels in-flight work on stop
-  - creates a snapshot by scanning top-level home-directory files and folders
+  - production delegates complete captures to `UsageCaptureService`; the legacy injected-scanner path remains for regression tests
   - requires Full Disk Access and skips saving if scan coverage is incomplete
-  - rechecks cancellation, permission, and today's history before saving, so a background scan does not overwrite a newer foreground snapshot
+  - rechecks cancellation, permission, date and today's history before saving; manual captures use a separate latest-record file
 - `Logger`
   - prints messages to the console; debug output is conditional on the Debug build
   - does not write log files; `cleanOldLogs()` currently only emits a debug message
@@ -127,10 +137,10 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 
 ### 5. Background Snapshot Flow
 
-1. `SnapshotScheduler.start()` schedules an hourly check. Its default `createImmediately` is false, so normal bootstrap does not immediately create a background snapshot.
-2. The scheduler first verifies Full Disk Access, then checks whether a snapshot for the current day already exists.
-3. If not, it scans top-level files and directories with a shallower depth than the interactive screen.
-4. Before saving, the scheduler rechecks cancellation, permission, and whether a foreground scan has already saved today's snapshot. It searches all history for today's date rather than relying on the latest entry, which could be future-dated after a clock change.
+1. Normal bootstrap calls `SnapshotScheduler.start(createImmediately: true)`. Production observes activity and checks the date every minute; the legacy test-only default remains an hourly timer.
+2. Automatic recording first checks its enabled state and Full Disk Access, then looks for today's automatic baseline. A manual record does not satisfy that requirement.
+3. Production captures the home directory and `/Applications` with five levels of materialized detail; system `/Library` is opt-in, and deeper content is still totaled.
+4. Before saving, the scheduler rechecks cancellation, permission, date and baseline existence. Automatic baselines are immutable for the day; manual results go to `latest_manual.json`. Future-dated history does not block today.
 5. Complete scan results are saved and old snapshots are trimmed; partial, empty, or canceled scans are discarded. `stop()` cancels an active check, and completion of an older canceled task cannot clear the task started after a restart.
 
 ## Data Model Notes
@@ -138,7 +148,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 - `DiskItem` represents a file or directory and can recursively embed `children`.
 - New `DiskSnapshot` instances retain only top-level item summaries, dropping `children` to bound serialization and storage cost. Existing JSON with nested children still decodes without migration; it is not rewritten merely by loading it.
 - `DiskScanReport` wraps a `DiskItem` tree with skipped-path metadata so callers can distinguish complete and partial scans.
-- `DiskSnapshot` stores a point-in-time disk summary plus the top 20 largest items.
+- `DiskSnapshot` keeps the legacy volume/top-item summary and optional `source` and `analysis`. New analysis stores application and directory aggregates, scope, volume and metric metadata; old JSON decodes without those fields.
 - `ChartDataPoint` is a view-oriented projection rather than a persistence model.
 - `DiskHogError` centralizes user-facing failure text for scan and storage failures.
 
@@ -170,3 +180,9 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 - Any change to scan coverage metadata affects when snapshots are considered safe to persist.
 - Any change to permission detection affects onboarding and real-world scan coverage.
 - Any change to snapshot format must stay backward-compatible with existing JSON files or provide migration behavior.
+
+### Background history I/O and filesystem boundaries
+
+Production `SnapshotScheduler` awaits `SnapshotStoring.loadHistory` and `saveAndPrune`. `StorageService` runs these operations off the main actor, serializes access with its synchronous legacy methods, and reuses one decoded history set for save, retention and UI publication. Refreshes cannot replace newer saved history.
+
+`DiskScanService` prunes descendants on a different filesystem device in both recursive and deep enumeration paths. Such mounts are outside scope rather than scan failures. New captures use a `v3-depth5-same-device` measurement signature so historical captures that could include nested volumes are not interpreted as comparable growth.

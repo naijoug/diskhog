@@ -24,14 +24,26 @@ struct DiskSnapshot: Identifiable, Codable {
     /// 占用空间最大的前 20 个项目摘要；新快照不保留浏览用的子目录树。
     let topItems: [DiskItem]
     
+    enum Source: String, Codable { case automatic, manual }
+    var source: Source?
+    var analysis: UsageAnalysis?
+    /// System estimate including space macOS can reclaim; optional for legacy JSON.
+    var availableForImportantUsage: Int64?
+
     /// 初始化方法
     init(
         id: UUID = UUID(),
         date: Date,
         totalSize: Int64,
         availableSize: Int64,
-        topItems: [DiskItem]
+        topItems: [DiskItem],
+        source: Source? = nil,
+        analysis: UsageAnalysis? = nil,
+        availableForImportantUsage: Int64? = nil
     ) {
+        self.source = source
+        self.analysis = analysis
+        self.availableForImportantUsage = availableForImportantUsage
         self.id = id
         self.date = date
         self.totalSize = totalSize

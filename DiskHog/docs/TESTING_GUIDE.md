@@ -65,15 +65,23 @@ Find the relevant cases in these existing classes:
 |---|---|
 | Scan coverage, cancellation, cache, navigation, and partial-scan handling | `DiskScanServiceTests`, `DiskUsageViewModelTests` |
 | Storage, retention, and scheduler | `StorageServiceTests` (includes scheduler cases) |
+| Daily capture, attribution, stable deltas, baseline/manual persistence, login settings | `GrowthAnalysisTests` |
 | Chart shaping and statistics state | `ChartDataServiceTests`, `StatisticsViewModelTests` |
 | Permission detection and onboarding | `PermissionManagerTests`, `ContentViewModelTests` |
 | Bootstrap success and initialization failure | `ContentViewModelTests` (includes `testAppBootstrap_...` cases) |
+
+### Update And Release Regression Checks
+
+For the opt-in real installation acceptance of the immutable 1.1.0 candidate, run `./DiskHog/scripts/acceptance/verify-1.1.0.sh <candidate-directory>`. It installs a temporary signed lower-version fixture through the real Sparkle engine and briefly creates a uniquely named history fixture in actual Application Support, then removes only that unchanged fixture. It does not replace an `/Applications` installation. See the [October 26 live-upgrade record](./validation/2026-10-26-live-upgrade.md) for exact coverage, source pinning, and public-feed verification.
+
+`UpdateServiceTests` covers fail-closed configuration, test-mode isolation, readiness/preference observation, startup errors, and signed-feed installation policy. The native menu-bar UI case also asserts that its update button exists and is disabled in sample-data mode. `python3 DiskHog/scripts/test-release-assets.py` checks candidate tampering, feed mismatches, unsafe checksum manifests, account routing and refusal to overwrite published versions. See [Automatic Updates](./AUTO_UPDATES.md) for real upgrade acceptance, which these tests do not replace.
 
 ### Test Isolation
 
 - Storage and scan unit fixtures use explicit temporary directories; permission fixtures use a temporary home and a dedicated `UserDefaults` suite. View-model scan tests use a mock scan service. Preserve these fixture boundaries when adding cases.
 - `DiskHogTests` uses the app executable as `TEST_HOST`. `AppBootstrap` detects XCTest through its configuration environment or loaded XCTest class, uses in-memory storage, and does not create the background scheduler. Individual storage tests still inject temporary on-disk storage.
 - `--ui-testing` / `DISKHOG_UI_TESTING=1` opens a regular window, bypasses the presentation permission gate, and uses screen sample data. Add `--ui-testing-statistics` to start in statistics and `--ui-testing-empty-statistics` for its empty state.
+- Add `--ui-testing-growth` to exercise the production growth workspace with in-memory samples, disabled scan/login controls, and no background recorder. `--ui-testing-empty-statistics` also supplies its empty state. New `testGrowth...` UI tests cover overview/detail, directories/settings, and empty history.
 - Add `--ui-testing-menu-bar` alongside `--ui-testing` to use the real menu-bar scene without creating the extra test window. Storage remains isolated and screens still use sample data; this mode tests the entry point, not Full Disk Access.
 - UI-test flags also select in-memory bootstrap storage and disable the background scheduler. Explicit dependency providers in unit tests remain honored, so their caller owns fixture isolation.
 - `smoke-launch.sh` uses `DISKHOG_UI_TESTING=1` with the same storage and scheduler isolation. A pass establishes that the process stayed alive for the smoke interval; it does not validate production storage initialization, real scanning, permissions, or full UI behavior.
@@ -83,6 +91,7 @@ Find the relevant cases in these existing classes:
 - A view-model integration case injects a temporary home into the real scanner and uses real JSON storage: an unreadable deep hidden directory suppresses history, then restored permissions allow a complete scan, persistence, reload, and statistics generation. This is filesystem coverage, not a TCC/Full Disk Access test.
 - Scheduler cases await the actual scheduled task and use controlled scan continuations to check cancellation, overlap, restart, permission revocation, and foreground/background write races.
 - Storage cases cover nested legacy JSON, compact new snapshots, unreadable history, file/directory collisions, and retention after a process-local time-zone change. No system time-zone setting is changed.
+- Background persistence regressions verify off-main-thread history I/O, one history load per save/retention operation, concurrent manual/automatic saves and cancellation before writing. Injected device IDs verify nested mounts are excluded at display depths 0, 1 and 5, including the standalone size calculator, in both logical and allocated modes.
 - A 5,000-file hidden-directory fixture verifies exact totals at display depths 0 and 5 and prints elapsed scan time. This is a bounded fixture check, not a large-home-directory or long-running memory benchmark.
 
 ### Intel Instruction-Set Check On Apple Silicon
@@ -137,7 +146,7 @@ Keep the copied `.xctestrun` beside the original to preserve `__TESTROOT__` reso
 
 ### 1. Mount the DMG
 
-1. Double-click `DiskHog-1.0.dmg`
+1. Double-click `DiskHog-1.1.0.dmg`
 2. A Finder window should open showing:
    - DiskHog.app
    - Applications folder shortcut
@@ -456,3 +465,7 @@ The build is ready for distribution when:
 - ✅ Performance is acceptable
 - ✅ No critical bugs found
 - ✅ Application installs and uninstalls cleanly
+
+## Daily Recording Acceptance
+
+See [Daily Recording](DAILY_RECORDING.md). Automated fixtures cover attribution, missing/removed entries, scope compatibility, immutable daily baselines, separate manual results, cancellation, partial scans, date changes and login-adapter errors. Production login registration and real Full Disk Access require a signed installed app and explicit manual verification; UI samples do not establish them. Record actual evidence in `docs/validation/2026-10-26-daily-recording.md`.

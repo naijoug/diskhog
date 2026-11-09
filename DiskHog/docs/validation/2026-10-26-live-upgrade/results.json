@@ -1,0 +1,50 @@
+[
+  {
+    "check": "new version detected",
+    "passed": true,
+    "exit": 0
+  },
+  {
+    "check": "tampered feed rejected",
+    "passed": true,
+    "exit": 1
+  },
+  {
+    "check": "download failure preserved old app",
+    "passed": true,
+    "exit": 1
+  },
+  {
+    "check": "tampered archive rejected",
+    "passed": true,
+    "exit": 1
+  },
+  {
+    "check": "signed lower-version fixture launched",
+    "passed": true,
+    "version": "1.0.99",
+    "build": "1",
+    "pid": "83587"
+  },
+  {
+    "check": "real download, replacement and relaunch",
+    "passed": true,
+    "oldPID": "83587",
+    "newPID": "83598",
+    "installedVersion": "1.1.0",
+    "installedBuild": "2",
+    "archiveSHA256": "22f8ec638160f3a8479ddc4987175ccb30545626b2ac75c0c781e6ffc5913294",
+    "installedBundleMatchesArchive": true
+  },
+  {
+    "check": "history bytes and production decoder preserved",
+    "passed": true,
+    "fixtureSHA256": "d87a25ab7ccef150dc651f381661fee1f5f77f920f210060ff1495c9611da20e",
+    "existingFiles": 0
+  },
+  {
+    "check": "current version reports no update",
+    "passed": true,
+    "exit": 4
+  }
+]

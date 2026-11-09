@@ -1,0 +1,88 @@
+    /Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild test -project DiskHog/DiskHog.xcodeproj -scheme DiskHog -destination platform=macOS -derivedDataPath /private/tmp/diskhog-daily-build -clonedSourcePackagesDirPath /private/tmp/rememberme-updater-packages -disableAutomaticPackageResolution "-only-testing:DiskHogTests/GrowthAnalysisTests" "-only-testing:DiskHogTests/StorageServiceTests" -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAttributionMergesBundleCacheAndContainerWithoutDoubleCountingChildren]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticPreferenceSurvivesRestartWithoutTouchingStandardDefaults]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline]' passed (0.058 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCancelledModernCaptureCannotSaveLateResults]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCapacityEstimateRoundTripsWithoutChangingRawFreeOrLegacyDecoding]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testCapacityEstimateRoundTripsWithoutChangingRawFreeOrLegacyDecoding]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIgnoresManualSameDayLegacyAndIncompatibleHistory]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testComparisonIncludesNewRemovedAndShrinkingDirectoriesAcrossMissingDays]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testFirstBaselineDoesNotInventZeroGrowth]' passed (0.000 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testJSONCompatibilityAndManualRecordDoesNotOverwriteDailyBaseline]' passed (0.004 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testLoginRegistrationFailureKeepsActualSystemState]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testNextActiveDayCreatesOneNewBaselineWithInjectedClock]' passed (0.019 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPartialCaptureNeverCreatesHistoryAndRetainsPreviousResult]' passed (0.102 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testPausedRecordingDoesNotScanOnActivityButAllowsManualCapture]' passed (0.008 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRealFilesystemCapturesAppGrowthAcrossDaysWithoutOpeningAView]' passed (0.128 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testRetentionFailureDoesNotReportSuccessfulBaselineAsFailedScan]' passed (0.018 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedSystemLibraryIsExplicitOptInAndScopePreferencePersists]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedSystemLibraryIsExplicitOptInAndScopePreferencePersists]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' started.
+Test Case '-[DiskHogTests.GrowthAnalysisTests testSharedUnknownAndAmbiguousNamesAreNotAssignedToAnApplication]' passed (0.001 seconds).
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.348 (0.351) seconds
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_RemovesOldSnapshots]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_RemovesOldSnapshots]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_UsesOriginalPathAfterTimeZoneChanges]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_UsesOriginalPathAfterTimeZoneChanges]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_WithZeroDays_DoesNotDelete]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testDeleteOldSnapshots_WithZeroDays_DoesNotDelete]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testGetLatestSnapshot_ReturnsNewestSnapshot]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testGetLatestSnapshot_ReturnsNewestSnapshot]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testInMemoryStorageService_SavesLoadsAndDeletesSnapshots]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testInMemoryStorageService_SavesLoadsAndDeletesSnapshots]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_AcceptsLegacyJSONWithNestedChildren]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_AcceptsLegacyJSONWithNestedChildren]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_ReturnsSortedByDate]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_ReturnsSortedByDate]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_SkipsInvalidFilesWhenReadableHistoryExists]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_SkipsInvalidFilesWhenReadableHistoryExists]' passed (0.005 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_WhenAllFilesAreInvalid_ReportsError]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_WhenAllFilesAreInvalid_ReportsError]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_WithNoSnapshots_ReturnsEmptyArray]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testLoadSnapshots_WithNoSnapshots_ReturnsEmptyArray]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testNewSnapshot_StoresSummaryWithoutRetainingLargeDirectoryTree]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testNewSnapshot_StoresSummaryWithoutRetainingLargeDirectoryTree]' passed (0.017 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSaveSnapshot_CreatesFile]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSaveSnapshot_CreatesFile]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSaveSnapshot_WithMultipleSnapshots_SavesAll]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSaveSnapshot_WithMultipleSnapshots_SavesAll]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_CoalescesChecksWhileScanning]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_CoalescesChecksWhileScanning]' passed (0.014 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_DoesNotOverwriteSnapshotSavedByForegroundScan]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_DoesNotOverwriteSnapshotSavedByForegroundScan]' passed (0.003 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_FutureDatedHistoryDoesNotPreventTodaysSnapshot]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_FutureDatedHistoryDoesNotPreventTodaysSnapshot]' passed (0.004 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_RestartDoesNotLetOldTaskClearNewTask]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_RestartDoesNotLetOldTaskClearNewTask]' passed (0.052 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_RevokedPermissionPreventsSavingInFlightResult]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_RevokedPermissionPreventsSavingInFlightResult]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_StartIsIdempotent]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_StartIsIdempotent]' passed (0.004 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_StopCancelsInFlightScanWithoutSavingLateResult]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_StopCancelsInFlightScanWithoutSavingLateResult]' passed (0.002 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_WithoutFullDiskAccess_DoesNotSaveSnapshot]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_WithoutFullDiskAccess_DoesNotSaveSnapshot]' passed (0.001 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_WithPartialScan_DoesNotSaveSnapshot]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testSnapshotScheduler_WithPartialScan_DoesNotSaveSnapshot]' passed (0.103 seconds).
+Test Case '-[DiskHogTests.StorageServiceTests testStorageInitialization_WithFileAtDirectoryPath_Throws]' started.
+Test Case '-[DiskHogTests.StorageServiceTests testStorageInitialization_WithFileAtDirectoryPath_Throws]' passed (0.004 seconds).
+	 Executed 23 tests, with 0 failures (0 unexpected) in 0.233 (0.238) seconds
+	 Executed 40 tests, with 0 failures (0 unexpected) in 0.581 (0.591) seconds
+	 Executed 40 tests, with 0 failures (0 unexpected) in 0.581 (0.592) seconds
+	/tmp/diskhog-daily-build/Logs/Test/Test-DiskHog-2026.10.26_23-09-15--0700.xcresult
+** TEST SUCCEEDED **
+Full log SHA256: 2a83591a6525682cf5ef7e0d842abe69e1bbfca83992e350feb00f2946819872

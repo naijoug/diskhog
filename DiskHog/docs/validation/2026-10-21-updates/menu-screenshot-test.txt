@@ -1,0 +1,13 @@
+Full-log SHA-256: 263eae2b044a76d416b5a30151d32af6592d4ae0c9c06471bd87cc795fdd6072
+Source log: /tmp/diskhog-updater-visual-test.log
+
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCTest.framework/Versions/A/XCTest' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/libXCTestSwiftSupport.dylib' which was built for newer version 14.0
+/Users/guojian/Workspace/naijoug/diskhog/DiskHog/DiskHog.xcodeproj: DiskHogUITests: ld: warning: building for macOS-13.0, but linking with dylib '@rpath/XCUIAutomation.framework/Versions/A/XCUIAutomation' which was built for newer version 14.0
+2026-10-21 08:20:38.019 appintentsmetadataprocessor[81620:7961357] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+    Signing Identity:     "Sign to Run Locally"
+    Signing Identity:     "Sign to Run Locally"
+Test Suite 'DiskHogUITests' passed at 2026-10-21 08:20:49.872.
+Test Suite 'DiskHogUITests.xctest' passed at 2026-10-21 08:20:49.873.
+Test Suite 'Selected tests' passed at 2026-10-21 08:20:49.874.
+** TEST SUCCEEDED **

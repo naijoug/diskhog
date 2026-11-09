@@ -1,0 +1,10 @@
+"GET /appcast.xml HTTP/1.1" 200 -
+"GET /bad-feed.xml HTTP/1.1" 200 -
+"GET /retry.xml HTTP/1.1" 200 -
+code 404, message File not found
+"GET /retry.zip HTTP/1.1" 404 -
+"GET /bad-archive.xml HTTP/1.1" 200 -
+"GET /bad.zip HTTP/1.1" 200 -
+"GET /retry.xml HTTP/1.1" 200 -
+"GET /retry.zip HTTP/1.1" 200 -
+"GET /appcast.xml HTTP/1.1" 200 -

@@ -3,3 +3,6 @@ xcuserdata/
 .omx/
 DiskHog/build/
 DiskHog/DiskHog-*.dmg
+
+DiskHog/dist/
+DiskHog/scripts/__pycache__/

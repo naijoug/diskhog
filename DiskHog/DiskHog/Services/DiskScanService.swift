@@ -7,9 +7,13 @@
 
 import Foundation
 import Combine
+import Darwin
+
+enum DiskSizeMeasurement: String { case logical, allocated }
 
 @MainActor
 protocol DiskScanning: AnyObject {
+    var measurement: DiskSizeMeasurement { get }
     func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem
     func scanDirectoryWithReport(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskScanReport
     func clearCache()
@@ -19,6 +23,7 @@ protocol DiskScanning: AnyObject {
 }
 
 extension DiskScanning {
+    var measurement: DiskSizeMeasurement { .logical }
     func scanDirectory(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskItem {
         try await scanDirectory(at: url, maxDepth: maxDepth, useCache: useCache)
     }
@@ -51,15 +56,21 @@ struct DiskScanReport {
 /// 磁盘扫描服务，负责扫描文件系统并计算磁盘占用
 @MainActor
 class DiskScanService: ObservableObject, DiskScanning {
+    let measurement: DiskSizeMeasurement
     private let homeDirectory: URL
     private let fileManager: FileManager
     private let fileManagerFactory: @Sendable () -> FileManager
+    private let deviceIdentifier: @Sendable (URL) throws -> dev_t
 
     /// 工厂每次调用都应返回新实例，避免主 actor 与并发扫描共享文件管理器。
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
-        fileManagerFactory: @escaping @Sendable () -> FileManager = { FileManager() }
+        measurement: DiskSizeMeasurement = .logical,
+        fileManagerFactory: @escaping @Sendable () -> FileManager = { FileManager() },
+        deviceIdentifier: @escaping @Sendable (URL) throws -> dev_t = { try DiskScanService.fileSystemDevice(at: $0) }
     ) {
+        self.deviceIdentifier = deviceIdentifier
+        self.measurement = measurement
         self.homeDirectory = homeDirectory
         self.fileManager = fileManagerFactory()
         self.fileManagerFactory = fileManagerFactory
@@ -129,7 +140,7 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         do {
             try Task.checkCancellation()
-            let result = try await Self.performScan(at: url, maxDepth: maxDepth, fileManagerFactory: fileManagerFactory)
+            let result = try await Self.performScan(at: url, maxDepth: maxDepth, measurement: measurement, fileManagerFactory: fileManagerFactory, deviceIdentifier: deviceIdentifier)
             try Task.checkCancellation()
 
             // 权限恢复后必须重新扫描，不能复用不完整的结果。
@@ -169,17 +180,22 @@ class DiskScanService: ObservableObject, DiskScanning {
     private nonisolated static func performScan(
         at url: URL,
         maxDepth: Int,
-        fileManagerFactory: @escaping @Sendable () -> FileManager
+        measurement: DiskSizeMeasurement,
+        fileManagerFactory: @escaping @Sendable () -> FileManager,
+        deviceIdentifier: @escaping @Sendable (URL) throws -> dev_t
     ) async throws -> DiskScanReport {
         let scanTask = Task.detached(priority: .userInitiated) {
             // 文件管理器在后台任务内创建和使用，不跨 actor 传递。
             let fileManager = fileManagerFactory()
+            let rootDevice = try deviceIdentifier(url)
             var skippedPaths: [String] = []
             let item = try scanDirectoryRecursive(
                 at: url,
                 currentDepth: 0,
                 maxDepth: maxDepth,
+                measurement: measurement,
                 fileManager: fileManager,
+                rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
                 skippedPaths: &skippedPaths
             )
             return DiskScanReport(item: item, skippedPaths: skippedPaths)
@@ -197,7 +213,10 @@ class DiskScanService: ObservableObject, DiskScanning {
         at url: URL,
         currentDepth: Int,
         maxDepth: Int,
+        measurement: DiskSizeMeasurement,
         fileManager: FileManager,
+        rootDevice: dev_t,
+        deviceIdentifier: @Sendable (URL) throws -> dev_t,
         skippedPaths: inout [String]
     ) throws -> DiskItem {
         try Task.checkCancellation()
@@ -234,11 +253,15 @@ class DiskScanService: ObservableObject, DiskScanning {
                     try Task.checkCancellation()
 
                     do {
+                        // A mounted filesystem is outside this root's scope, not a coverage failure.
+                        guard try deviceIdentifier(itemURL) == rootDevice else { continue }
                         let childItem = try scanDirectoryRecursive(
                             at: itemURL,
                             currentDepth: currentDepth + 1,
                             maxDepth: maxDepth,
+                            measurement: measurement,
                             fileManager: fileManager,
+                            rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
                             skippedPaths: &skippedPaths
                         )
                         childItems.append(childItem)
@@ -262,11 +285,11 @@ class DiskScanService: ObservableObject, DiskScanning {
             }
         } else if !isDirectory {
             // 文件大小
-            totalSize = attributes[.size] as? Int64 ?? 0
+            totalSize = measurement == .allocated ? try allocatedFileSize(at: url) : (attributes[.size] as? Int64 ?? 0)
         } else {
             // 达到最大深度，计算目录总大小
             do {
-                totalSize = try calculateDirectorySize(at: url, fileManager: fileManager, skippedPaths: &skippedPaths)
+                totalSize = try calculateDirectorySize(at: url, measurement: measurement, fileManager: fileManager, rootDevice: rootDevice, deviceIdentifier: deviceIdentifier, skippedPaths: &skippedPaths)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -291,13 +314,16 @@ class DiskScanService: ObservableObject, DiskScanning {
     /// - Returns: 目录总大小（字节）
     func calculateDirectorySize(at url: URL) throws -> Int64 {
         var skippedPaths: [String] = []
-        return try Self.calculateDirectorySize(at: url, fileManager: fileManager, skippedPaths: &skippedPaths)
+        return try Self.calculateDirectorySize(at: url, measurement: measurement, fileManager: fileManager, rootDevice: deviceIdentifier(url), deviceIdentifier: deviceIdentifier, skippedPaths: &skippedPaths)
     }
 
     /// 计算目录的总大小
     private nonisolated static func calculateDirectorySize(
         at url: URL,
+        measurement: DiskSizeMeasurement,
         fileManager: FileManager,
+        rootDevice: dev_t,
+        deviceIdentifier: @Sendable (URL) throws -> dev_t,
         skippedPaths: inout [String]
     ) throws -> Int64 {
         var totalSize: Int64 = 0
@@ -322,11 +348,17 @@ class DiskScanService: ObservableObject, DiskScanning {
             try Task.checkCancellation()
 
             do {
-                let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
-
-                // 只计算文件大小，不计算目录本身
-                if let isDirectory = resourceValues.isDirectory, !isDirectory {
-                    totalSize += Int64(resourceValues.fileSize ?? 0)
+                guard try deviceIdentifier(fileURL) == rootDevice else {
+                    enumerator.skipDescendants()
+                    continue
+                }
+                if measurement == .allocated {
+                    totalSize += try allocatedFileSize(at: fileURL)
+                } else {
+                    let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+                    if let isDirectory = resourceValues.isDirectory, !isDirectory {
+                        totalSize += Int64(resourceValues.fileSize ?? 0)
+                    }
                 }
             } catch {
                 // 跳过无法访问的文件
@@ -338,6 +370,27 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         try Task.checkCancellation()
         return totalSize
+    }
+
+    nonisolated static func fileSystemDevice(at url: URL) throws -> dev_t {
+        var metadata = stat()
+        let result = url.path.withCString { Darwin.lstat($0, &metadata) }
+        guard result == 0 else {
+            if errno == ENOENT { throw DiskHogError.invalidPath }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        return metadata.st_dev
+    }
+
+    /// lstat does not follow symbolic links. st_blocks is measured in 512-byte units,
+    /// unlike logical st_size, so sparse VM disks and compressed files are not inflated.
+    /// Directory metadata and shared/clone-block reconciliation are not attributed here.
+    private nonisolated static func allocatedFileSize(at url: URL) throws -> Int64 {
+        var metadata = stat()
+        let result = url.path.withCString { Darwin.lstat($0, &metadata) }
+        guard result == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        if (metadata.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) { return 0 }
+        return Int64(metadata.st_blocks) * 512
     }
 
     /// 获取用户主目录的顶级项目列表
