@@ -49,12 +49,38 @@ class SnapshotScheduler: ObservableObject {
 
     private var historyTask: Task<Void, Never>?
     private var historyRevision = 0
+    private var cachedDashboard: UsagePreparedDashboard?
+    private var cachedDashboardHistoryCount = -1
+
+    var preparedDashboard: UsagePreparedDashboard? {
+        guard let latest = latestSnapshot else {
+            cachedDashboard = nil
+            cachedDashboardHistoryCount = 0
+            return nil
+        }
+        if let cached = cachedDashboard,
+           cached.comparison.current.id == latest.id,
+           cachedDashboardHistoryCount == history.count {
+            return cached
+        }
+        let prepared = UsagePreparedDashboard.make(current: latest, history: history)
+        cachedDashboard = prepared
+        cachedDashboardHistoryCount = history.count
+        return prepared
+    }
 
     func reloadHistory() async {
         let revision = historyRevision
         do {
             let loaded = try await storageService.loadHistory()
+            let currentNow = now()
+            let prepared = await Task.detached(priority: .userInitiated) { () -> UsagePreparedDashboard? in
+                guard !Task.isCancelled, let latest = loaded.first(where: { $0.date <= currentNow }) else { return nil }
+                return UsagePreparedDashboard.make(current: latest, history: loaded)
+            }.value
             guard revision == historyRevision, !Task.isCancelled else { return }
+            cachedDashboard = prepared
+            cachedDashboardHistoryCount = loaded.count
             history = loaded
         }
         catch { errorMessage = "无法读取历史记录：\(error.localizedDescription)" }
@@ -269,8 +295,15 @@ class SnapshotScheduler: ObservableObject {
             status = "正在保存记录"
             historyRevision += 1
             let result = try await storageService.saveAndPrune(snapshot, olderThan: 90)
+            let currentNow = now()
+            let prepared = await Task.detached(priority: .userInitiated) { () -> UsagePreparedDashboard? in
+                guard !Task.isCancelled, let latest = result.history.first(where: { $0.date <= currentNow }) else { return nil }
+                return UsagePreparedDashboard.make(current: latest, history: result.history)
+            }.value
             guard snapshotTaskID == taskID else { return }
             historyRevision += 1
+            cachedDashboard = prepared
+            cachedDashboardHistoryCount = result.history.count
             history = result.history
             latestItems = items
             status = manual ? "手动扫描已更新 · 每日基准保持不变" : "今日已记录"

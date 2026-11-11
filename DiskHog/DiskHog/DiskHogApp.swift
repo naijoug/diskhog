@@ -103,7 +103,7 @@ struct DiskHogApp: App {
                 ContentView(dependencies: dependencies)
             }
         }
-        .defaultSize(width: 960, height: 760)
+        .defaultSize(width: 960, height: 820)
     }
 }
 
