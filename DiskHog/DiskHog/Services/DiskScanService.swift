@@ -269,6 +269,10 @@ class DiskScanService: ObservableObject, DiskScanning {
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
+                        if Self.isExpectedUnreadableSystemOrOtherUserPath(itemURL.path) {
+                            Logger.shared.debug("忽略非当前用户或系统受保护目录: \(itemURL.path)")
+                            continue
+                        }
                         Logger.shared.warning("跳过无法访问的项目: \(itemURL.path) - \(error.localizedDescription)")
                         skippedPaths.append(itemURL.path)
                         continue
@@ -293,8 +297,10 @@ class DiskScanService: ObservableObject, DiskScanning {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                Logger.shared.warning("无法计算目录大小: \(url.path)")
-                skippedPaths.append(url.path)
+                if !Self.isExpectedUnreadableSystemOrOtherUserPath(url.path) {
+                    Logger.shared.warning("无法计算目录大小: \(url.path)")
+                    skippedPaths.append(url.path)
+                }
                 totalSize = 0
             }
         }
@@ -335,8 +341,10 @@ class DiskScanService: ObservableObject, DiskScanning {
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
             options: [],
             errorHandler: { failedURL, error in
-                Logger.shared.warning("无法遍历目录: \(failedURL.path) - \(error.localizedDescription)")
-                enumerationFailures.append(failedURL.path)
+                if !Self.isExpectedUnreadableSystemOrOtherUserPath(failedURL.path) {
+                    Logger.shared.warning("无法遍历目录: \(failedURL.path) - \(error.localizedDescription)")
+                    enumerationFailures.append(failedURL.path)
+                }
                 return !Task.isCancelled
             }
         ) else {
@@ -362,14 +370,57 @@ class DiskScanService: ObservableObject, DiskScanning {
                 }
             } catch {
                 // 跳过无法访问的文件
-                Logger.shared.debug("跳过文件: \(fileURL.path) - \(error.localizedDescription)")
-                skippedPaths.append(fileURL.path)
+                if !Self.isExpectedUnreadableSystemOrOtherUserPath(fileURL.path) {
+                    Logger.shared.debug("跳过文件: \(fileURL.path) - \(error.localizedDescription)")
+                    skippedPaths.append(fileURL.path)
+                }
                 continue
             }
         }
 
         try Task.checkCancellation()
         return totalSize
+    }
+
+    nonisolated static func currentProcessGroups() -> Set<gid_t> {
+        var result: Set<gid_t> = [Darwin.getegid()]
+        let count = Darwin.getgroups(0, nil)
+        if count > 0 {
+            var groups = [gid_t](repeating: 0, count: Int(count))
+            let actual = Darwin.getgroups(count, &groups)
+            if actual > 0 {
+                result.formUnion(groups.prefix(Int(actual)))
+            }
+        }
+        return result
+    }
+
+    /// Identifies directories/files that a non-root user process is prevented from reading by OS design:
+    /// 1. Kernel DataVaults where `lstat` on an enumerated child fails with `EPERM`.
+    /// 2. Items owned by another UID (`root`, system daemon, or another user) whose POSIX mode bits
+    ///    do not grant read (and search for directories) to the current process's effective UID/groups.
+    /// Current-user items (`st_uid == currentUID`) and world-readable TCC paths (`0755 root`) return `false`.
+    nonisolated static func isExpectedUnreadableSystemOrOtherUserPath(
+        _ path: String,
+        currentUID: uid_t = Darwin.geteuid(),
+        currentGroups: Set<gid_t> = currentProcessGroups()
+    ) -> Bool {
+        var metadata = stat()
+        let result = path.withCString { Darwin.lstat($0, &metadata) }
+        if result != 0 {
+            return errno == EPERM
+        }
+        guard metadata.st_uid != currentUID else {
+            return false
+        }
+        let mode = metadata.st_mode
+        let isDir = (mode & mode_t(S_IFMT)) == mode_t(S_IFDIR)
+        let requiredOther: mode_t = isDir ? mode_t(S_IROTH | S_IXOTH) : mode_t(S_IROTH)
+        let requiredGroup: mode_t = isDir ? mode_t(S_IRGRP | S_IXGRP) : mode_t(S_IRGRP)
+        if currentGroups.contains(metadata.st_gid) {
+            return (mode & requiredGroup) != requiredGroup
+        }
+        return (mode & requiredOther) != requiredOther
     }
 
     nonisolated static func fileSystemDevice(at url: URL) throws -> dev_t {
