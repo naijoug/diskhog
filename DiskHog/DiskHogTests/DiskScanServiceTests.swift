@@ -398,6 +398,26 @@ final class DiskScanServiceTests: XCTestCase {
         // Then: 结果应该不同
         XCTAssertNotEqual(result1.size, result2.size)
     }
+
+    func testExpectedUnreadableSystemOrOtherUserPath_DistinguishesOwnerAndOtherUIDs() throws {
+        let restrictedDir = testDirectory.appendingPathComponent("root-only", isDirectory: true)
+        try FileManager.default.createDirectory(at: restrictedDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: restrictedDir.path)
+
+        let worldReadableDir = testDirectory.appendingPathComponent("tcc-like", isDirectory: true)
+        try FileManager.default.createDirectory(at: worldReadableDir, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: worldReadableDir.path)
+
+        let me = Darwin.geteuid()
+        let someoneElse = me &+ 1
+
+        // Owned by current user: never ignored even if unreadable.
+        XCTAssertFalse(DiskScanService.isExpectedUnreadableSystemOrOtherUserPath(restrictedDir.path, currentUID: me))
+        // Owned by another UID (e.g. root/daemon) with 0700: expected DAC restriction.
+        XCTAssertTrue(DiskScanService.isExpectedUnreadableSystemOrOtherUserPath(restrictedDir.path, currentUID: someoneElse, currentGroups: []))
+        // Owned by another UID with 0755 (world r-x, e.g. TCC folder): not a POSIX DAC block.
+        XCTAssertFalse(DiskScanService.isExpectedUnreadableSystemOrOtherUserPath(worldReadableDir.path, currentUID: someoneElse, currentGroups: []))
+    }
 }
 
 private final class RemovingMetadataFileManager: FileManager {
