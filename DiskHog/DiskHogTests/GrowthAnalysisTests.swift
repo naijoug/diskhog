@@ -398,4 +398,97 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertNil(comparison.changes.first?.delta)
     }
 
+    @MainActor
+    func testDisplaySleepDoesNotCancelOrBlockNextDayAutomaticBaselineAndDayRolloverClearsBackoff() async throws {
+        var currentDate = Date()
+        let storage = InMemoryStorageService()
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let root = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        scanner.scannedReports[root] = .success(DiskScanReport(item: item(root.path, size: 50), skippedPaths: [root.path + "/denied"]))
+
+        let capture = UsageCaptureService(scanner: scanner, home: root, roots: [root], now: { currentDate })
+        let scheduler = SnapshotScheduler(
+            storageService: storage,
+            scanService: scanner,
+            permissionManager: StorageServiceTests.MockPermissionManager(),
+            captureService: capture,
+            observesActivity: true,
+            now: { currentDate }
+        )
+        defer { scheduler.stop() }
+
+        // Day 1 fails right before midnight and sets a 15-minute backoff.
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+        XCTAssertNotNil(scheduler.errorMessage)
+        XCTAssertTrue(try storage.loadSnapshots().isEmpty)
+
+        // Screen turns off overnight while the Mac stays awake.
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.screensDidSleepNotification, object: nil)
+        await Task.yield()
+
+        // Cross into Day 2 (only 2 minutes later, within the old 15-minute window, with display still asleep).
+        scanner.scannedReports.removeAll()
+        scanner.scannedItems[root] = .success(item(root.path, size: 80))
+        currentDate = Calendar.current.date(byAdding: .day, value: 1, to: currentDate)!
+
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        for _ in 0..<10 where scheduler.snapshotTask == nil {
+            await Task.yield()
+        }
+        await scheduler.snapshotTask?.value
+
+        let saved = try storage.loadSnapshots()
+        XCTAssertEqual(saved.count, 1, "Display sleep or prior-day backoff must not block the new day's baseline")
+        XCTAssertEqual(saved.first?.source, .automatic)
+        XCTAssertNil(scheduler.errorMessage)
+    }
+
+    @MainActor
+    func testSystemWillSleepCancelsScanButSelfHealsAfterAbortedSleep() async throws {
+        var currentDate = Date()
+        let storage = InMemoryStorageService()
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let root = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        scanner.scannedItems[root] = .success(item(root.path, size: 50))
+        scanner.suspendScans = true
+        let started = expectation(description: "scan started")
+        scanner.onScanStarted = { started.fulfill() }
+
+        let capture = UsageCaptureService(scanner: scanner, home: root, roots: [root], now: { currentDate })
+        let scheduler = SnapshotScheduler(
+            storageService: storage,
+            scanService: scanner,
+            permissionManager: StorageServiceTests.MockPermissionManager(),
+            captureService: capture,
+            observesActivity: true,
+            now: { currentDate }
+        )
+        defer { scheduler.stop() }
+
+        scheduler.start(createImmediately: true)
+        let inFlight = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [started], timeout: 2)
+
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willSleepNotification, object: nil)
+        for _ in 0..<10 where !inFlight.isCancelled {
+            await Task.yield()
+        }
+        XCTAssertTrue(inFlight.isCancelled)
+        scanner.resumeNextScan()
+        await inFlight.value
+        XCTAssertTrue(try storage.loadSnapshots().isEmpty)
+
+        // Immediately after willSleep (< 60s), timer checks stay suppressed.
+        scanner.suspendScans = false
+        scheduler.handleActivity()
+        XCTAssertNil(scheduler.snapshotTask)
+
+        // After 61s with the system still awake (even without didWake), periodic checks self-heal and record.
+        currentDate = currentDate.addingTimeInterval(61)
+        scheduler.handleActivity()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(try storage.loadSnapshots().count, 1)
+    }
+
 }

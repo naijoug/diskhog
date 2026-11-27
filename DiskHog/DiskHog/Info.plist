@@ -35,9 +35,9 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSupportsAutomaticTermination</key>
-	<true/>
+	<false/>
 	<key>NSSupportsSuddenTermination</key>
-	<true/>
+	<false/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>DiskHog 需要访问权限以扫描您的磁盘进行空间使用分析。</string>
 	<key>NSDesktopFolderUsageDescription</key>

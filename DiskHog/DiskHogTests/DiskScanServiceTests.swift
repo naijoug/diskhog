@@ -417,6 +417,103 @@ final class DiskScanServiceTests: XCTestCase {
         XCTAssertTrue(DiskScanService.isExpectedUnreadableSystemOrOtherUserPath(restrictedDir.path, currentUID: someoneElse, currentGroups: []))
         // Owned by another UID with 0755 (world r-x, e.g. TCC folder): not a POSIX DAC block.
         XCTAssertFalse(DiskScanService.isExpectedUnreadableSystemOrOtherUserPath(worldReadableDir.path, currentUID: someoneElse, currentGroups: []))
+
+        let epermError = NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSFileReadNoPermissionError,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))]
+        )
+        let eaccesError = NSError(
+            domain: NSCocoaErrorDomain,
+            code: NSFileReadNoPermissionError,
+            userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EACCES))]
+        )
+        // Without Full Disk Access, EPERM on a 0755 folder (e.g. TCC) must NOT be ignored.
+        XCTAssertFalse(DiskScanService.isExpectedUnreadablePath(worldReadableDir.path, error: epermError, hasFullDiskAccess: false, currentUID: someoneElse, currentGroups: []))
+        // With live Full Disk Access, remaining kernel EPERM (e.g. /Library/Trial or user DataVault) IS ignored.
+        XCTAssertTrue(DiskScanService.isExpectedUnreadablePath(worldReadableDir.path, error: epermError, hasFullDiskAccess: true, currentUID: someoneElse, currentGroups: []))
+        XCTAssertTrue(DiskScanService.isExpectedUnreadablePath(restrictedDir.path, error: epermError, hasFullDiskAccess: true, currentUID: me))
+        // Non-owner ACL block (EACCES despite 0755 mode bits) is ignored, while current-user EACCES is not.
+        XCTAssertTrue(DiskScanService.isExpectedUnreadablePath(worldReadableDir.path, error: eaccesError, hasFullDiskAccess: true, currentUID: someoneElse, currentGroups: []))
+        XCTAssertFalse(DiskScanService.isExpectedUnreadablePath(restrictedDir.path, error: eaccesError, hasFullDiskAccess: true, currentUID: me))
+    }
+
+    func testScanReport_IgnoresDataVaultDirectoryAtEveryDepthOnlyWhenFullDiskAccessIsActive() async throws {
+        let dataVaultDir = testDirectory.appendingPathComponent("nested/Trial", isDirectory: true)
+        let dataVaultChild = dataVaultDir.appendingPathComponent("locked.bin")
+        try FileManager.default.createDirectory(at: dataVaultDir, withIntermediateDirectories: true)
+        try Data(repeating: 9, count: 128).write(to: dataVaultChild)
+        try Data(repeating: 1, count: 64).write(to: testDirectory.appendingPathComponent("visible.bin"))
+        let blockedChildPath = dataVaultChild.resolvingSymlinksInPath().path
+
+        let deviceCheck: @Sendable (URL) throws -> dev_t = { url in
+            if url.resolvingSymlinksInPath().path == blockedChildPath {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
+            }
+            return try DiskScanService.fileSystemDevice(at: url)
+        }
+
+        let withFDA = DiskScanService(
+            hasFullDiskAccessProvider: { true },
+            fileManagerFactory: { DataVaultSimulatingFileManager(dataVaultURL: dataVaultDir) },
+            deviceIdentifier: deviceCheck
+        )
+        for depth in [0, 1, 5] {
+            let report = try await withFDA.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            XCTAssertTrue(report.isComplete, "DataVault EPERM with FDA must not fail capture at depth \(depth)")
+            XCTAssertEqual(report.item.size, 64)
+        }
+
+        let withoutFDA = DiskScanService(
+            hasFullDiskAccessProvider: { false },
+            fileManagerFactory: { DataVaultSimulatingFileManager(dataVaultURL: dataVaultDir) },
+            deviceIdentifier: deviceCheck
+        )
+        for depth in [0, 1, 5] {
+            let report = try await withoutFDA.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            XCTAssertFalse(report.isComplete, "TCC EPERM without FDA must stay incomplete at depth \(depth)")
+            XCTAssertFalse(report.skippedPaths.isEmpty)
+        }
+    }
+
+    func testScanReport_WhenIgnoreVanishedFilesEnabled_SkipsTransientDeletedFiles() async throws {
+        let vanished = testDirectory.appendingPathComponent("vanishing.bin")
+        try Data(repeating: 0, count: 64).write(to: vanished)
+        try Data(repeating: 0, count: 32).write(to: testDirectory.appendingPathComponent("kept.bin"))
+        let scanner = DiskScanService(
+            ignoreVanishedFiles: true,
+            fileManagerFactory: { RemovingMetadataFileManager(target: vanished) }
+        )
+
+        let report = try await scanner.scanDirectoryWithReport(at: testDirectory, useCache: false)
+
+        XCTAssertTrue(report.isComplete)
+        XCTAssertEqual(report.item.size, 32)
+        XCTAssertEqual(report.item.children?.map(\.name), ["kept.bin"])
+    }
+}
+
+private final class DataVaultSimulatingFileManager: FileManager {
+    private let dataVaultPath: String
+
+    init(dataVaultURL: URL) {
+        self.dataVaultPath = dataVaultURL.resolvingSymlinksInPath().path
+        super.init()
+    }
+
+    override func contentsOfDirectory(
+        at url: URL,
+        includingPropertiesForKeys keys: [URLResourceKey]?,
+        options mask: FileManager.DirectoryEnumerationOptions = []
+    ) throws -> [URL] {
+        if url.resolvingSymlinksInPath().path == dataVaultPath {
+            throw NSError(
+                domain: NSCocoaErrorDomain,
+                code: NSFileReadNoPermissionError,
+                userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))]
+            )
+        }
+        return try super.contentsOfDirectory(at: url, includingPropertiesForKeys: keys, options: mask)
     }
 }
 

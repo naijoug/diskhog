@@ -57,20 +57,26 @@ struct DiskScanReport {
 @MainActor
 class DiskScanService: ObservableObject, DiskScanning {
     let measurement: DiskSizeMeasurement
+    let ignoreVanishedFiles: Bool
     private let homeDirectory: URL
     private let fileManager: FileManager
     private let fileManagerFactory: @Sendable () -> FileManager
     private let deviceIdentifier: @Sendable (URL) throws -> dev_t
+    private let hasFullDiskAccessProvider: @Sendable () -> Bool
 
     /// 工厂每次调用都应返回新实例，避免主 actor 与并发扫描共享文件管理器。
     init(
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
         measurement: DiskSizeMeasurement = .logical,
+        ignoreVanishedFiles: Bool = false,
+        hasFullDiskAccessProvider: @escaping @Sendable () -> Bool = { DiskScanService.processHasLiveFullDiskAccess() },
         fileManagerFactory: @escaping @Sendable () -> FileManager = { FileManager() },
         deviceIdentifier: @escaping @Sendable (URL) throws -> dev_t = { try DiskScanService.fileSystemDevice(at: $0) }
     ) {
         self.deviceIdentifier = deviceIdentifier
         self.measurement = measurement
+        self.ignoreVanishedFiles = ignoreVanishedFiles
+        self.hasFullDiskAccessProvider = hasFullDiskAccessProvider
         self.homeDirectory = homeDirectory
         self.fileManager = fileManagerFactory()
         self.fileManagerFactory = fileManagerFactory
@@ -140,7 +146,15 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         do {
             try Task.checkCancellation()
-            let result = try await Self.performScan(at: url, maxDepth: maxDepth, measurement: measurement, fileManagerFactory: fileManagerFactory, deviceIdentifier: deviceIdentifier)
+            let result = try await Self.performScan(
+                at: url,
+                maxDepth: maxDepth,
+                measurement: measurement,
+                ignoreVanishedFiles: ignoreVanishedFiles,
+                hasFullDiskAccessProvider: hasFullDiskAccessProvider,
+                fileManagerFactory: fileManagerFactory,
+                deviceIdentifier: deviceIdentifier
+            )
             try Task.checkCancellation()
 
             // 权限恢复后必须重新扫描，不能复用不完整的结果。
@@ -181,12 +195,15 @@ class DiskScanService: ObservableObject, DiskScanning {
         at url: URL,
         maxDepth: Int,
         measurement: DiskSizeMeasurement,
+        ignoreVanishedFiles: Bool,
+        hasFullDiskAccessProvider: @escaping @Sendable () -> Bool,
         fileManagerFactory: @escaping @Sendable () -> FileManager,
         deviceIdentifier: @escaping @Sendable (URL) throws -> dev_t
     ) async throws -> DiskScanReport {
         let scanTask = Task.detached(priority: .userInitiated) {
             // 文件管理器在后台任务内创建和使用，不跨 actor 传递。
             let fileManager = fileManagerFactory()
+            let hasFullDiskAccess = hasFullDiskAccessProvider()
             let rootDevice = try deviceIdentifier(url)
             var skippedPaths: [String] = []
             let item = try scanDirectoryRecursive(
@@ -194,6 +211,8 @@ class DiskScanService: ObservableObject, DiskScanning {
                 currentDepth: 0,
                 maxDepth: maxDepth,
                 measurement: measurement,
+                ignoreVanishedFiles: ignoreVanishedFiles,
+                hasFullDiskAccess: hasFullDiskAccess,
                 fileManager: fileManager,
                 rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
                 skippedPaths: &skippedPaths
@@ -214,6 +233,8 @@ class DiskScanService: ObservableObject, DiskScanning {
         currentDepth: Int,
         maxDepth: Int,
         measurement: DiskSizeMeasurement,
+        ignoreVanishedFiles: Bool,
+        hasFullDiskAccess: Bool,
         fileManager: FileManager,
         rootDevice: dev_t,
         deviceIdentifier: @Sendable (URL) throws -> dev_t,
@@ -228,6 +249,9 @@ class DiskScanService: ObservableObject, DiskScanning {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
             throw DiskHogError.invalidPath
         } catch {
+            if currentDepth > 0 {
+                throw error
+            }
             Logger.shared.warning("无法获取文件属性: \(url.path) - \(error.localizedDescription)")
             throw DiskHogError.permissionDenied(path: url.path)
         }
@@ -260,6 +284,8 @@ class DiskScanService: ObservableObject, DiskScanning {
                             currentDepth: currentDepth + 1,
                             maxDepth: maxDepth,
                             measurement: measurement,
+                            ignoreVanishedFiles: ignoreVanishedFiles,
+                            hasFullDiskAccess: hasFullDiskAccess,
                             fileManager: fileManager,
                             rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
                             skippedPaths: &skippedPaths
@@ -269,7 +295,11 @@ class DiskScanService: ObservableObject, DiskScanning {
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
-                        if Self.isExpectedUnreadableSystemOrOtherUserPath(itemURL.path) {
+                        if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
+                            Logger.shared.debug("忽略扫描期间已消失的项目: \(itemURL.path)")
+                            continue
+                        }
+                        if Self.isExpectedUnreadablePath(itemURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
                             Logger.shared.debug("忽略非当前用户或系统受保护目录: \(itemURL.path)")
                             continue
                         }
@@ -283,6 +313,9 @@ class DiskScanService: ObservableObject, DiskScanning {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
+                if currentDepth > 0 {
+                    throw error
+                }
                 // 处理权限错误，记录但不中断扫描
                 Logger.shared.warning("无法访问目录: \(url.path) - \(error.localizedDescription)")
                 throw DiskHogError.permissionDenied(path: url.path)
@@ -293,11 +326,21 @@ class DiskScanService: ObservableObject, DiskScanning {
         } else {
             // 达到最大深度，计算目录总大小
             do {
-                totalSize = try calculateDirectorySize(at: url, measurement: measurement, fileManager: fileManager, rootDevice: rootDevice, deviceIdentifier: deviceIdentifier, skippedPaths: &skippedPaths)
+                totalSize = try calculateDirectorySize(
+                    at: url,
+                    measurement: measurement,
+                    ignoreVanishedFiles: ignoreVanishedFiles,
+                    hasFullDiskAccess: hasFullDiskAccess,
+                    fileManager: fileManager,
+                    rootDevice: rootDevice,
+                    deviceIdentifier: deviceIdentifier,
+                    skippedPaths: &skippedPaths
+                )
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                if !Self.isExpectedUnreadableSystemOrOtherUserPath(url.path) {
+                if !(ignoreVanishedFiles && Self.isNoSuchFileError(error)),
+                   !Self.isExpectedUnreadablePath(url.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
                     Logger.shared.warning("无法计算目录大小: \(url.path)")
                     skippedPaths.append(url.path)
                 }
@@ -320,13 +363,24 @@ class DiskScanService: ObservableObject, DiskScanning {
     /// - Returns: 目录总大小（字节）
     func calculateDirectorySize(at url: URL) throws -> Int64 {
         var skippedPaths: [String] = []
-        return try Self.calculateDirectorySize(at: url, measurement: measurement, fileManager: fileManager, rootDevice: deviceIdentifier(url), deviceIdentifier: deviceIdentifier, skippedPaths: &skippedPaths)
+        return try Self.calculateDirectorySize(
+            at: url,
+            measurement: measurement,
+            ignoreVanishedFiles: ignoreVanishedFiles,
+            hasFullDiskAccess: hasFullDiskAccessProvider(),
+            fileManager: fileManager,
+            rootDevice: deviceIdentifier(url),
+            deviceIdentifier: deviceIdentifier,
+            skippedPaths: &skippedPaths
+        )
     }
 
     /// 计算目录的总大小
     private nonisolated static func calculateDirectorySize(
         at url: URL,
         measurement: DiskSizeMeasurement,
+        ignoreVanishedFiles: Bool,
+        hasFullDiskAccess: Bool,
         fileManager: FileManager,
         rootDevice: dev_t,
         deviceIdentifier: @Sendable (URL) throws -> dev_t,
@@ -341,7 +395,10 @@ class DiskScanService: ObservableObject, DiskScanning {
             includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
             options: [],
             errorHandler: { failedURL, error in
-                if !Self.isExpectedUnreadableSystemOrOtherUserPath(failedURL.path) {
+                if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
+                    return !Task.isCancelled
+                }
+                if !Self.isExpectedUnreadablePath(failedURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
                     Logger.shared.warning("无法遍历目录: \(failedURL.path) - \(error.localizedDescription)")
                     enumerationFailures.append(failedURL.path)
                 }
@@ -370,7 +427,10 @@ class DiskScanService: ObservableObject, DiskScanning {
                 }
             } catch {
                 // 跳过无法访问的文件
-                if !Self.isExpectedUnreadableSystemOrOtherUserPath(fileURL.path) {
+                if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
+                    continue
+                }
+                if !Self.isExpectedUnreadablePath(fileURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
                     Logger.shared.debug("跳过文件: \(fileURL.path) - \(error.localizedDescription)")
                     skippedPaths.append(fileURL.path)
                 }
@@ -380,6 +440,79 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         try Task.checkCancellation()
         return totalSize
+    }
+
+    nonisolated static func processHasLiveFullDiskAccess(
+        fileManager: FileManager = FileManager(),
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Bool {
+        let userTCC = homeDirectory
+            .appendingPathComponent("Library")
+            .appendingPathComponent("Application Support")
+            .appendingPathComponent("com.apple.TCC")
+            .appendingPathComponent("TCC.db")
+            .path
+        if fileManager.isReadableFile(atPath: userTCC) {
+            return true
+        }
+        return fileManager.isReadableFile(atPath: "/Library/Application Support/com.apple.TCC/TCC.db")
+    }
+
+    nonisolated static func underlyingPOSIXCode(from error: Error) -> Int32? {
+        var current: NSError? = error as NSError
+        var depth = 0
+        while let nsError = current, depth < 8 {
+            if nsError.domain == NSPOSIXErrorDomain {
+                return Int32(nsError.code)
+            }
+            current = nsError.userInfo[NSUnderlyingErrorKey] as? NSError
+            depth += 1
+        }
+        return nil
+    }
+
+    nonisolated static func isNoSuchFileError(_ error: Error) -> Bool {
+        if let hogError = error as? DiskHogError, case .invalidPath = hogError {
+            return true
+        }
+        if let cocoa = error as? CocoaError,
+           cocoa.code == .fileReadNoSuchFile || cocoa.code == .fileNoSuchFile {
+            return true
+        }
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain &&
+            (nsError.code == NSFileReadNoSuchFileError || nsError.code == NSFileNoSuchFileError) {
+            return true
+        }
+        return underlyingPOSIXCode(from: error) == ENOENT
+    }
+
+    nonisolated static func isExpectedUnreadablePath(
+        _ path: String,
+        error: Error? = nil,
+        hasFullDiskAccess: Bool = false,
+        currentUID: uid_t = Darwin.geteuid(),
+        currentGroups: Set<gid_t> = currentProcessGroups()
+    ) -> Bool {
+        if isExpectedUnreadableSystemOrOtherUserPath(path, currentUID: currentUID, currentGroups: currentGroups) {
+            return true
+        }
+        guard let posix = error.flatMap(underlyingPOSIXCode(from:)) else {
+            return false
+        }
+        // When live Full Disk Access is active, TCC-protected folders are already readable;
+        // remaining EPERM is an OS DataVault / SIP storage restriction (e.g. /Library/Trial).
+        if posix == EPERM && hasFullDiskAccess {
+            return true
+        }
+        // Non-owner items blocked by ACLs despite world/group mode bits fail with EACCES.
+        if posix == EACCES {
+            var metadata = stat()
+            if path.withCString({ Darwin.lstat($0, &metadata) }) == 0, metadata.st_uid != currentUID {
+                return true
+            }
+        }
+        return false
     }
 
     nonisolated static func currentProcessGroups() -> Set<gid_t> {
