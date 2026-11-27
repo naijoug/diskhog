@@ -26,7 +26,7 @@ class SnapshotScheduler: ObservableObject {
         captureService?.includesSharedLibrary = enabled
         defaults?.set(enabled, forKey: "includeSharedLibrary")
         errorMessage = nil
-        retryAfter = nil
+        clearRetryBackoff()
         status = "扫描范围已更新，请点击扫描现在"
     }
     let settings: RecordingSettings
@@ -36,7 +36,9 @@ class SnapshotScheduler: ObservableObject {
     private let now: () -> Date
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
     private var retryAfter: Date?
+    private var retryAfterDay: Date?
     private var sessionActive = true
+    private var sleepStartedAt: Date?
     private var manualTask = false
 
     var latestSnapshot: DiskSnapshot? { history.first { $0.date <= now() } }
@@ -93,7 +95,7 @@ class SnapshotScheduler: ObservableObject {
             if !manualTask { snapshotTask?.cancel() }
             status = "自动记录已暂停"
         } else {
-            retryAfter = nil
+            clearRetryBackoff()
             checkNow()
         }
     }
@@ -101,13 +103,32 @@ class SnapshotScheduler: ObservableObject {
     func scanNow() { requestScan(manual: true) }
     func cancelScan() {
         snapshotTask?.cancel()
-        retryAfter = now().addingTimeInterval(15 * 60)
+        setRetryBackoff()
+    }
+
+    private func setRetryBackoff() {
+        let current = now()
+        retryAfter = current.addingTimeInterval(15 * 60)
+        retryAfterDay = current
+    }
+
+    private func clearRetryBackoff() {
+        retryAfter = nil
+        retryAfterDay = nil
     }
 
     /// Activity-driven entry point, also used by deterministic scheduler tests.
     func handleActivity() {
         settings.refresh()
-        guard sessionActive, retryAfter.map({ now() >= $0 }) ?? true else { return }
+        let current = now()
+        if let sleepStartedAt {
+            guard current.timeIntervalSince(sleepStartedAt) >= 60 else { return }
+            self.sleepStartedAt = nil
+        }
+        if let retryAfterDay, !Calendar.current.isDate(retryAfterDay, inSameDayAs: current) {
+            clearRetryBackoff()
+        }
+        guard sessionActive, retryAfter.map({ current >= $0 }) ?? true else { return }
         checkNow()
     }
 
@@ -118,26 +139,46 @@ class SnapshotScheduler: ObservableObject {
             let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor in
                     self?.sessionActive = true
+                    self?.sleepStartedAt = nil
                     self?.handleActivity()
                 }
             }
             observers.append((workspace, token))
         }
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification,
-                     NSWorkspace.sessionDidResignActiveNotification] {
-            let token = workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    self?.sessionActive = false
-                    self?.snapshotTask?.cancel()
-                }
+        // Only actual system sleep or switching away from this user session suspends recording.
+        // Display-only sleep (screensDidSleep) leaves the Mac awake and must not cancel or block daily baselines.
+        let sleepToken = workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.sleepStartedAt = self.now()
+                self.snapshotTask?.cancel()
             }
-            observers.append((workspace, token))
         }
-        let token = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
-                                                          object: nil, queue: .main) { [weak self] _ in
+        observers.append((workspace, sleepToken))
+
+        let resignToken = workspace.addObserver(forName: NSWorkspace.sessionDidResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.sessionActive = false
+                self?.snapshotTask?.cancel()
+            }
+        }
+        observers.append((workspace, resignToken))
+
+        let activeToken = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                                                 object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.sessionActive = true
+                self?.sleepStartedAt = nil
+                self?.handleActivity()
+            }
+        }
+        observers.append((.default, activeToken))
+
+        let dayChangedToken = NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged,
+                                                                     object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.handleActivity() }
         }
-        observers.append((.default, token))
+        observers.append((.default, dayChangedToken))
     }
 
     // MARK: - Properties
@@ -198,14 +239,15 @@ class SnapshotScheduler: ObservableObject {
         }
 
         // Production checks the date each minute; scans only when the day lacks a baseline.
-        timer = Timer.scheduledTimer(
-            withTimeInterval: observesActivity ? 60 : checkInterval,
-            repeats: true
-        ) { [weak self] _ in
+        let interval = observesActivity ? 60 : checkInterval
+        let scheduledTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.handleActivity()
             }
         }
+        scheduledTimer.tolerance = min(10, interval * 0.1)
+        RunLoop.main.add(scheduledTimer, forMode: .common)
+        timer = scheduledTimer
     }
 
     /// 停止快照调度器
@@ -215,6 +257,8 @@ class SnapshotScheduler: ObservableObject {
         timer?.invalidate()
         timer = nil
         hasStarted = false
+        sessionActive = true
+        sleepStartedAt = nil
         historyTask?.cancel()
         historyTask = nil
         historyRevision += 1
@@ -267,6 +311,12 @@ class SnapshotScheduler: ObservableObject {
                 return
             }
             Logger.shared.info("开始创建每日快照")
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep,
+                reason: "DiskHog daily disk usage snapshot"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+
             errorMessage = nil
             isScanning = true
             status = "正在扫描"
@@ -287,7 +337,10 @@ class SnapshotScheduler: ObservableObject {
                 throw DiskHogError.scanFailed(reason: "扫描期间权限已变化，未保存历史")
             }
             guard Calendar.current.isDate(startedAt, inSameDayAs: now()) else {
-                throw DiskHogError.scanFailed(reason: "扫描跨越日期，稍后重新建立今日记录")
+                clearRetryBackoff()
+                status = "已跨日，等待重新建立今日记录"
+                Logger.shared.info("扫描跨越日期边界，未写入旧日快照，等待建立今日记录")
+                return
             }
             guard try manual || shouldCreateSnapshot() else { await reloadHistory(); return }
 
@@ -307,7 +360,7 @@ class SnapshotScheduler: ObservableObject {
             history = result.history
             latestItems = items
             status = manual ? "手动扫描已更新 · 每日基准保持不变" : "今日已记录"
-            retryAfter = nil
+            clearRetryBackoff()
             errorMessage = result.cleanupWarning.map { "记录已保存，但旧记录清理失败：" + $0 }
             Logger.shared.info("每日快照创建成功")
 
@@ -319,7 +372,7 @@ class SnapshotScheduler: ObservableObject {
             guard snapshotTaskID == taskID else { return }
             errorMessage = error.localizedDescription
             status = "未完成记录 · 15 分钟后重试"
-            retryAfter = now().addingTimeInterval(15 * 60)
+            setRetryBackoff()
             Logger.shared.error("创建每日快照失败: \(error.localizedDescription)")
         }
     }

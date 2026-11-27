@@ -17,7 +17,7 @@ struct AppDependencies {
     
     static func makeDefault() throws -> AppDependencies {
         let storage = try StorageService()
-        let scanner = DiskScanService(measurement: .allocated)
+        let scanner = DiskScanService(measurement: .allocated, ignoreVanishedFiles: true)
         let recording = SnapshotScheduler(storageService: storage, scanService: scanner,
             captureService: UsageCaptureService(scanner: scanner), defaults: .standard, observesActivity: true,
             settings: RecordingSettings(manager: SystemLoginItemManager()))
