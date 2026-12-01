@@ -376,8 +376,58 @@ extension DiskHogUITests {
         relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-empty-statistics"])
         waitForMainWindow()
         XCTAssertTrue(element("growthEmptyState").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("analysisCapacity").waitForExistence(timeout: 5))
         XCTAssertFalse(element("growthTrendChart").exists)
         XCTAssertFalse(app.buttons["growthScanButton"].isEnabled)
+    }
+
+    func testReopeningMenuAndAnalysisRefreshesCapacityWithTodaysBaseline() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-menu-bar", "--ui-testing-growth"])
+        let statusItem = app.statusItems.firstMatch
+        XCTAssertTrue(statusItem.waitForExistence(timeout: 5))
+        let menuCapacity = app.staticTexts["menuCapacity"]
+        func reading(_ element: XCUIElement) -> String {
+            let text = element.value as? String ?? element.label
+            // Both surfaces format the same byte value. The menu adds a localized prefix.
+            return text.filter(\.isNumber)
+        }
+        func waitForChange(_ element: XCUIElement, from old: String) {
+            XCTAssertFalse(old.isEmpty)
+            let changed = NSPredicate { _, _ in
+                guard element.exists else { return false }
+                let new = reading(element)
+                return !new.isEmpty && new != old
+            }
+            let expectation = XCTNSPredicateExpectation(predicate: changed, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed)
+        }
+
+        statusItem.click()
+        XCTAssertTrue(menuCapacity.waitForExistence(timeout: 5))
+        let firstMenu = reading(menuCapacity)
+        statusItem.click()
+        XCTAssertFalse(menuCapacity.isHittable)
+        statusItem.click()
+        waitForChange(menuCapacity, from: firstMenu)
+
+        let openButton = app.buttons["openGrowthAnalysis"]
+        openButton.click()
+        let analysis = app.windows["DiskHog 空间变化"]
+        let capacity = analysis.staticTexts["analysisCapacity"]
+        XCTAssertTrue(capacity.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("growthTrendChart").exists)
+        analysis.buttons[XCUIIdentifierCloseWindow].click()
+        XCTAssertFalse(analysis.exists)
+        if !openButton.isHittable { statusItem.click() }
+        XCTAssertTrue(menuCapacity.waitForExistence(timeout: 5))
+        let beforeReopening = reading(menuCapacity)
+        openButton.click()
+        waitForChange(capacity, from: beforeReopening)
+        let reopened = XCTAttachment(screenshot: analysis.screenshot())
+        reopened.name = "Current capacity after reopening with today's baseline"
+        reopened.lifetime = .keepAlways
+        add(reopened)
+        XCTAssertTrue(element("growthTrendChart").exists)
     }
 
     func testGrowthMenuBarSummaryAndControls() throws {

@@ -44,6 +44,9 @@ struct ContentView: View {
         }
         .onChange(of: viewModel.hasPermission) { newValue in
             viewModel.handlePermissionChange(newValue)
+            if newValue && !AppEnvironment.isUITesting {
+                dependencies.recordingService?.handleActivity()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             viewModel.refreshPermissionStatus()
@@ -52,11 +55,7 @@ struct ContentView: View {
     
     @ViewBuilder private var mainContent: some View {
         if let recording = dependencies.recordingService {
-            GrowthWorkspace(recording: recording)
-                .onAppear { if !AppEnvironment.isUITesting { recording.checkNow() } }
-                .onChange(of: viewModel.hasPermission) { hasPermission in
-                    if hasPermission && !AppEnvironment.isUITesting { recording.checkNow() }
-                }
+            GrowthWorkspace(recording: recording, capacity: dependencies.capacity)
         } else {
             legacyMainContent
         }

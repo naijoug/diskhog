@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct MenuBarRowButtonStyle: ButtonStyle {
     var prominent: Bool = false
@@ -39,6 +40,7 @@ struct MenuBarRowButtonStyle: ButtonStyle {
 
 struct UpdateControls: View {
     @ObservedObject var service: UpdateService
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -66,6 +68,8 @@ struct UpdateControls: View {
             .padding(.vertical, 4)
 
             Button {
+                dismiss()
+                NSApplication.shared.activate(ignoringOtherApps: true)
                 service.checkForUpdates()
             } label: {
                 HStack(spacing: 8) {
