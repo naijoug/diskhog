@@ -19,6 +19,7 @@ class SnapshotScheduler: ObservableObject {
     @Published private(set) var latestItems: [DiskItem] = []
     @Published private(set) var automaticEnabled = true
     @Published private(set) var includesSharedLibrary = false
+    @Published private(set) var includesUserCaches = false
 
     func setIncludesSharedLibrary(_ enabled: Bool) {
         guard !isScanning else { return }
@@ -27,7 +28,17 @@ class SnapshotScheduler: ObservableObject {
         defaults?.set(enabled, forKey: "includeSharedLibrary")
         errorMessage = nil
         clearRetryBackoff()
-        status = "扫描范围已更新，请点击扫描现在"
+        status = "扫描范围已更新，请点击“重新扫描目录”"
+    }
+
+    func setIncludesUserCaches(_ enabled: Bool) {
+        guard !isScanning else { return }
+        includesUserCaches = enabled
+        captureService?.includesUserCaches = enabled
+        defaults?.set(enabled, forKey: "includeUserDarwinCaches")
+        errorMessage = nil
+        clearRetryBackoff()
+        status = "扫描范围已更新，请点击“重新扫描目录”"
     }
     let settings: RecordingSettings
     private let captureService: UsageCaptureService?
@@ -210,6 +221,9 @@ class SnapshotScheduler: ObservableObject {
         let sharedLibrary = defaults?.bool(forKey: "includeSharedLibrary") ?? captureService?.includesSharedLibrary ?? false
         self.includesSharedLibrary = sharedLibrary
         captureService?.includesSharedLibrary = sharedLibrary
+        let userCaches = defaults?.bool(forKey: "includeUserDarwinCaches") ?? captureService?.includesUserCaches ?? false
+        self.includesUserCaches = userCaches
+        captureService?.includesUserCaches = userCaches
         self.defaults = defaults
         self.observesActivity = observesActivity
         self.now = now

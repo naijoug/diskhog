@@ -40,9 +40,18 @@
 		A1000094000000000000001 /* UpdateServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1000095000000000000001 /* UpdateServiceTests.swift */; };
 		A1000096000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A1000097000000000000001 /* Sparkle */; };
 		B26010260000000000000002 /* UsageAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000001 /* UsageAnalysis.swift */; };
+		B26011300000000000000002 /* SpaceAttribution.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26011300000000000000001 /* SpaceAttribution.swift */; };
+		B26012010000000000000002 /* SpaceAttributionRules.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000001 /* SpaceAttributionRules.swift */; };
+		B26012010000000000000012 /* SpaceAttributionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000011 /* SpaceAttributionEngine.swift */; };
 		B26010260000000000000102 /* UsageAnalysisService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000101 /* UsageAnalysisService.swift */; };
+		B26011290000000000000102 /* VolumeCapacity.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26011290000000000000101 /* VolumeCapacity.swift */; };
 		B26010260000000000000202 /* RecordingSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000201 /* RecordingSettings.swift */; };
 		B26010260000000000000302 /* GrowthDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000301 /* GrowthDashboardView.swift */; };
+		B26012010000000000000102 /* GrowthComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000101 /* GrowthComponents.swift */; };
+		B26012010000000000000112 /* GrowthOverviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000111 /* GrowthOverviewView.swift */; };
+		B26012010000000000000122 /* GrowthCulpritViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000121 /* GrowthCulpritViews.swift */; };
+		B26012010000000000000132 /* GrowthDirectoryBrowserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000131 /* GrowthDirectoryBrowserView.swift */; };
+		B26012010000000000000142 /* RecordingSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26012010000000000000141 /* RecordingSettingsView.swift */; };
 		B26010260000000000000402 /* GrowthAnalysisTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B26010260000000000000401 /* GrowthAnalysisTests.swift */; };
 /* End PBXBuildFile section */
 
@@ -84,9 +93,18 @@
 		A1000093000000000000001 /* UpdateControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateControls.swift; sourceTree = "<group>"; };
 		A1000095000000000000001 /* UpdateServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateServiceTests.swift; sourceTree = "<group>"; };
 		B26010260000000000000001 /* UsageAnalysis.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageAnalysis.swift; sourceTree = "<group>"; };
+		B26011300000000000000001 /* SpaceAttribution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceAttribution.swift; sourceTree = "<group>"; };
+		B26012010000000000000001 /* SpaceAttributionRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceAttributionRules.swift; sourceTree = "<group>"; };
+		B26012010000000000000011 /* SpaceAttributionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceAttributionEngine.swift; sourceTree = "<group>"; };
 		B26010260000000000000101 /* UsageAnalysisService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageAnalysisService.swift; sourceTree = "<group>"; };
+		B26011290000000000000101 /* VolumeCapacity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeCapacity.swift; sourceTree = "<group>"; };
 		B26010260000000000000201 /* RecordingSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSettings.swift; sourceTree = "<group>"; };
 		B26010260000000000000301 /* GrowthDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthDashboardView.swift; sourceTree = "<group>"; };
+		B26012010000000000000101 /* GrowthComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthComponents.swift; sourceTree = "<group>"; };
+		B26012010000000000000111 /* GrowthOverviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthOverviewView.swift; sourceTree = "<group>"; };
+		B26012010000000000000121 /* GrowthCulpritViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthCulpritViews.swift; sourceTree = "<group>"; };
+		B26012010000000000000131 /* GrowthDirectoryBrowserView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthDirectoryBrowserView.swift; sourceTree = "<group>"; };
+		B26012010000000000000141 /* RecordingSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSettingsView.swift; sourceTree = "<group>"; };
 		B26010260000000000000401 /* GrowthAnalysisTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GrowthAnalysisTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -154,6 +172,7 @@
 		A1000010000000000000001 /* Models */ = {
 			isa = PBXGroup;
 			children = (
+				B26011300000000000000001 /* SpaceAttribution.swift */,
 				B26010260000000000000001 /* UsageAnalysis.swift */,
 				A1000015000000000000001 /* DiskItem.swift */,
 				A1000017000000000000001 /* DiskSnapshot.swift */,
@@ -168,6 +187,9 @@
 			children = (
 				B26010260000000000000201 /* RecordingSettings.swift */,
 				B26010260000000000000101 /* UsageAnalysisService.swift */,
+				B26012010000000000000001 /* SpaceAttributionRules.swift */,
+				B26012010000000000000011 /* SpaceAttributionEngine.swift */,
+				B26011290000000000000101 /* VolumeCapacity.swift */,
 				A1000021000000000000001 /* DiskScanService.swift */,
 				A1000023000000000000001 /* StorageService.swift */,
 				A1000025000000000000001 /* ChartDataService.swift */,
@@ -193,6 +215,11 @@
 			isa = PBXGroup;
 			children = (
 				B26010260000000000000301 /* GrowthDashboardView.swift */,
+				B26012010000000000000101 /* GrowthComponents.swift */,
+				B26012010000000000000111 /* GrowthOverviewView.swift */,
+				B26012010000000000000121 /* GrowthCulpritViews.swift */,
+				B26012010000000000000131 /* GrowthDirectoryBrowserView.swift */,
+				B26012010000000000000141 /* RecordingSettingsView.swift */,
 				A1000004000000000000001 /* ContentView.swift */,
 				A1000031000000000000001 /* DiskUsageListView.swift */,
 				A1000033000000000000001 /* DiskItemRow.swift */,
@@ -381,8 +408,17 @@
 			buildActionMask = 2147483647;
 			files = (
 				B26010260000000000000302 /* GrowthDashboardView.swift in Sources */,
+				B26012010000000000000102 /* GrowthComponents.swift in Sources */,
+				B26012010000000000000112 /* GrowthOverviewView.swift in Sources */,
+				B26012010000000000000122 /* GrowthCulpritViews.swift in Sources */,
+				B26012010000000000000132 /* GrowthDirectoryBrowserView.swift in Sources */,
+				B26012010000000000000142 /* RecordingSettingsView.swift in Sources */,
 				B26010260000000000000202 /* RecordingSettings.swift in Sources */,
 				B26010260000000000000102 /* UsageAnalysisService.swift in Sources */,
+				B26012010000000000000002 /* SpaceAttributionRules.swift in Sources */,
+				B26012010000000000000012 /* SpaceAttributionEngine.swift in Sources */,
+				B26011290000000000000102 /* VolumeCapacity.swift in Sources */,
+				B26011300000000000000002 /* SpaceAttribution.swift in Sources */,
 				B26010260000000000000002 /* UsageAnalysis.swift in Sources */,
 				A1000003000000000000001 /* ContentView.swift in Sources */,
 				A1000001000000000000001 /* DiskHogApp.swift in Sources */,

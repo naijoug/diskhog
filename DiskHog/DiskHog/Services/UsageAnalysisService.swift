@@ -1,6 +1,7 @@
 import Foundation
+import Darwin
 
-struct InstalledApplication {
+struct InstalledApplication: Sendable {
     let bundleID: String
     let name: String
     let path: String
@@ -90,18 +91,53 @@ final class UsageCaptureService {
     let home: URL
     private let explicitRoots: [URL]?
     var includesSharedLibrary: Bool
+    var includesUserCaches: Bool
     var roots: [URL] {
         if let explicitRoots { return explicitRoots }
-        return [home, URL(fileURLWithPath: "/Applications")] +
-            (includesSharedLibrary ? [URL(fileURLWithPath: "/Library")] : [])
+        var result = [home, URL(fileURLWithPath: "/Applications")]
+        if includesSharedLibrary {
+            result.append(URL(fileURLWithPath: "/Library"))
+        }
+        if includesUserCaches {
+            result.append(contentsOf: Self.darwinUserCacheRoots())
+        }
+        return result
     }
     private let now: () -> Date
 
-    init(scanner: any DiskScanning, home: URL = FileManager.default.homeDirectoryForCurrentUser, roots: [URL]? = nil, includesSharedLibrary: Bool = false, now: @escaping () -> Date = Date.init) {
+    static func darwinUserCacheRoots() -> [URL] {
+        let keys = [_CS_DARWIN_USER_CACHE_DIR, _CS_DARWIN_USER_TEMP_DIR]
+        var seen: Set<String> = []
+        var urls: [URL] = []
+        let fm = FileManager.default
+        for key in keys {
+            let length = Darwin.confstr(key, nil, 0)
+            guard length > 1 else { continue }
+            var buffer = [CChar](repeating: 0, count: length)
+            guard Darwin.confstr(key, &buffer, length) > 0 else { continue }
+            let rawPath = String(cString: buffer)
+            let url = URL(fileURLWithPath: rawPath).standardizedFileURL.resolvingSymlinksInPath()
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue, seen.insert(url.path).inserted {
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+
+    init(
+        scanner: any DiskScanning,
+        home: URL = FileManager.default.homeDirectoryForCurrentUser,
+        roots: [URL]? = nil,
+        includesSharedLibrary: Bool = false,
+        includesUserCaches: Bool = false,
+        now: @escaping () -> Date = Date.init
+    ) {
         self.now = now
         self.scanner = scanner
         self.home = home.standardizedFileURL.resolvingSymlinksInPath()
         self.includesSharedLibrary = includesSharedLibrary
+        self.includesUserCaches = includesUserCaches
         self.explicitRoots = roots?.map { $0.standardizedFileURL.resolvingSymlinksInPath() }
     }
 
@@ -112,19 +148,22 @@ final class UsageCaptureService {
         for root in roots {
             try Task.checkCancellation()
             progress(root.path)
-            let report = try await scanner.scanDirectoryWithReport(at: root, maxDepth: 5, useCache: false)
+            let report = try await scanner.scanDirectoryWithReport(
+                at: root,
+                maxDepth: 5,
+                hotspotMaxDepth: 8,
+                hotspotMinSize: 20 * 1024 * 1024,
+                useCache: false
+            )
             guard report.isComplete else {
                 throw DiskHogError.scanFailed(reason: "扫描不完整，未保存历史。无法读取 \(report.skippedPaths.count) 项：\(report.skippedPaths.prefix(3).joined(separator: "、"))")
             }
             items.append(report.item)
         }
         try Task.checkCancellation()
-        let values = try home.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-        guard let total = values.volumeTotalCapacity, let available = values.volumeAvailableCapacity else {
-            throw DiskHogError.scanFailed(reason: "无法读取磁盘容量")
-        }
+        let capacity = try await VolumeCapacity.read(at: home)
         let capturedItems = items
-        let volumeID = values.volumeUUIDString ?? home.path
+        let volumeID = capacity.volumeID
         let capturedHome = home
         let metric = scanner.measurement == .allocated ? "allocated-bytes-v3-depth5-same-device" : "logical-bytes-v3-depth5-same-device"
         let task = Task.detached(priority: .utility) {
@@ -137,8 +176,8 @@ final class UsageCaptureService {
         }
         let analysis = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         try Task.checkCancellation()
-        return UsageCapture(snapshot: DiskSnapshot(date: now(), totalSize: Int64(total), availableSize: Int64(available),
+        return UsageCapture(snapshot: DiskSnapshot(date: now(), totalSize: capacity.total, availableSize: capacity.free,
                                                    topItems: Array(items.sorted { $0.size > $1.size }.prefix(20)), analysis: analysis,
-                                                   availableForImportantUsage: values.volumeAvailableCapacityForImportantUsage), items: items)
+                                                   availableForImportantUsage: capacity.important), items: items)
     }
 }

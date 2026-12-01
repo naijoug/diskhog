@@ -59,14 +59,14 @@ diskhog/
 - The same file defines `AppBootstrap` (dependency creation, scheduler ownership, initialization failure state, and UI-test window setup), `AppDependencies` (shared services), and `StartupErrorView`.
 - `Services/UpdateService.swift` and `Views/UpdateControls.swift`: app-lifetime Sparkle updater, manual checks, automatic-check preference and gentle version reminders.
 - `scripts/release.sh`, `prepare-updates.sh`, `release-assets.py`, and `release-config.sh`: signed candidate and GitHub draft pipeline; see [Automatic Updates](./AUTO_UPDATES.md).
-- `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, and `DiskHogError`.
+- `Models/`: `DiskItem`, `DiskSnapshot`, `ChartDataPoint`, `DiskHogError`, `UsageAnalysis`, and `SpaceAttribution`.
 - `Services/`:
   - `PermissionManager`: Full Disk Access detection and first-launch tracking.
-  - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, and a short-lived in-memory cache.
+  - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, deep hotspot materialization, and a short-lived in-memory cache.
   - `StorageService.swift`: defines `SnapshotStoring`, JSON-backed `StorageService`, and `InMemoryStorageService` for previews and injected dependencies.
   - `ChartDataService`: line and pie chart aggregation.
   - `SnapshotScheduler`: activity-driven daily recording, one task owner, manual capture and retention cleanup.
-  - `UsageAnalysisService`: complete captures and application attribution; `RecordingSettings`: login-item integration.
+  - `UsageAnalysisService`: complete captures and application attribution; `SpaceAttributionRules` and `SpaceAttributionEngine`: 4-category disjoint attribution, hotspot collapsing, multi-day windows, and hierarchical delta tree; `VolumeCapacity`: live volume capacity monitor; `RecordingSettings`: login-item integration.
   - `Logger`: console output through `print`; it does not write or rotate log files.
 - `ViewModels/`:
   - `ContentViewModel`: permission gate and tab selection.
@@ -77,8 +77,9 @@ diskhog/
   - `WelcomeView`: Full Disk Access onboarding.
   - `DiskUsageListView` and `DiskItemRow`: drill-down browser.
   - `StatisticsView`: legacy trend/category charts.
-  - `GrowthDashboardView`: production menu summary, resizable overview, application detail, directory analysis and settings.
-- `Models/UsageAnalysis.swift`: stable aggregates and comparable daily differences. See [Daily Recording](DAILY_RECORDING.md).
+  - `GrowthDashboardView`: production `GrowthWorkspace` shell, `MenuRecordingSummary`, and `GrowthSampleData`.
+  - `GrowthOverviewView`, `GrowthCulpritViews`, `GrowthDirectoryBrowserView`, `RecordingSettingsView`, and `GrowthComponents`: modular production screens (overview, culprit list/detail, directory delta tree, settings, and shared UI controls).
+- `Models/UsageAnalysis.swift` and `Models/SpaceAttribution.swift`: stable aggregates, comparable daily differences, and attribution report models. See [Daily Recording](DAILY_RECORDING.md).
 
 ## Test Layout
 

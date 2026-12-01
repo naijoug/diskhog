@@ -13,6 +13,7 @@ struct AppDependencies {
     let storageService: any SnapshotStoring
     let scanService: DiskScanService
     let chartService: ChartDataService
+    var capacity = VolumeCapacityMonitor()
     var recordingService: SnapshotScheduler? = nil
     
     static func makeDefault() throws -> AppDependencies {
@@ -31,7 +32,13 @@ struct AppDependencies {
         if growth && !AppEnvironment.usesEmptyStatistics { GrowthSampleData.seed(storage) }
         let recording = growth ? SnapshotScheduler(storageService: storage, scanService: scanner) : nil
         if let recording { Task { await recording.reloadHistory() } }
-        return AppDependencies(storageService: storage, scanService: scanner, chartService: ChartDataService(), recordingService: recording)
+        var free: Int64 = 200_000_000_000
+        let capacity = VolumeCapacityMonitor {
+            free = free >= 250_000_000_000 ? 200_000_000_000 : free + 1_000_000_000
+            return VolumeCapacity(volumeID: "demo", total: 512_000_000_000, free: free,
+                                  important: free + 30_000_000_000, measuredAt: Date())
+        }
+        return AppDependencies(storageService: storage, scanService: scanner, chartService: ChartDataService(), capacity: capacity, recordingService: recording)
     }
 }
 
@@ -58,7 +65,7 @@ struct DiskHogApp: App {
             VStack(alignment: .leading, spacing: 0) {
                 if let dependencies = bootstrap.dependencies {
                     if let recording = dependencies.recordingService {
-                        MenuRecordingSummary(recording: recording)
+                        MenuRecordingSummary(recording: recording, capacity: dependencies.capacity)
                     } else {
                         ContentView(dependencies: dependencies)
                     }

@@ -1,6 +1,6 @@
 # DiskHog
 
-DiskHog is a native macOS menu bar app built with SwiftUI for answering two questions quickly:
+DiskHog is a native macOS menu bar app built with SwiftUI that shows current disk capacity when you open the menu or analysis window. Its daily records answer two questions:
 
 - Which applications and directories are taking up space?
 - Which ones have grown since the previous recorded day?

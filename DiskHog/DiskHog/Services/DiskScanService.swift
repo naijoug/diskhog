@@ -16,6 +16,13 @@ protocol DiskScanning: AnyObject {
     var measurement: DiskSizeMeasurement { get }
     func scanDirectory(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskItem
     func scanDirectoryWithReport(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskScanReport
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        useCache: Bool
+    ) async throws -> DiskScanReport
     func clearCache()
     func clearCache(for url: URL)
     func getTopLevelItems() -> [URL]
@@ -31,6 +38,16 @@ extension DiskScanning {
     func scanDirectoryWithReport(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskScanReport {
         let item = try await scanDirectory(at: url, maxDepth: maxDepth, useCache: useCache)
         return DiskScanReport(item: item)
+    }
+
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        useCache: Bool
+    ) async throws -> DiskScanReport {
+        try await scanDirectoryWithReport(at: url, maxDepth: maxDepth, useCache: useCache)
     }
 
     func getTopLevelItems() -> [URL] {
@@ -125,11 +142,27 @@ class DiskScanService: ObservableObject, DiskScanning {
     ///   - useCache: 是否使用缓存（默认 true）
     /// - Returns: 包含目录结构、大小和跳过路径的扫描报告
     func scanDirectoryWithReport(at url: URL, maxDepth: Int = 5, useCache: Bool = true) async throws -> DiskScanReport {
+        try await scanDirectoryWithReport(
+            at: url,
+            maxDepth: maxDepth,
+            hotspotMaxDepth: nil,
+            hotspotMinSize: 20 * 1024 * 1024,
+            useCache: useCache
+        )
+    }
+
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        useCache: Bool
+    ) async throws -> DiskScanReport {
         try Task.checkCancellation()
         Logger.shared.info("开始扫描目录: \(url.path)")
 
-        // 检查缓存
-        if useCache, let cachedResult = scanCache[url],
+        // 检查缓存（启用深层热点扩展时跳过普通缓存）
+        if useCache, hotspotMaxDepth == nil, let cachedResult = scanCache[url],
            cachedResult.maxDepth == maxDepth,
            cachedResult.isValid(validityDuration: cacheValidityDuration) {
             Logger.shared.info("使用缓存结果: \(url.path)")
@@ -149,6 +182,8 @@ class DiskScanService: ObservableObject, DiskScanning {
             let result = try await Self.performScan(
                 at: url,
                 maxDepth: maxDepth,
+                hotspotMaxDepth: hotspotMaxDepth,
+                hotspotMinSize: hotspotMinSize,
                 measurement: measurement,
                 ignoreVanishedFiles: ignoreVanishedFiles,
                 hasFullDiskAccessProvider: hasFullDiskAccessProvider,
@@ -158,10 +193,12 @@ class DiskScanService: ObservableObject, DiskScanning {
             try Task.checkCancellation()
 
             // 权限恢复后必须重新扫描，不能复用不完整的结果。
-            if result.isComplete {
-                scanCache[url] = CachedScanResult(report: result, timestamp: Date(), maxDepth: maxDepth)
-            } else {
-                scanCache.removeValue(forKey: url)
+            if hotspotMaxDepth == nil {
+                if result.isComplete {
+                    scanCache[url] = CachedScanResult(report: result, timestamp: Date(), maxDepth: maxDepth)
+                } else {
+                    scanCache.removeValue(forKey: url)
+                }
             }
 
             Logger.shared.info("扫描完成: \(url.path), 大小: \(result.item.size) 字节, 跳过: \(result.skippedPaths.count)")
@@ -194,6 +231,8 @@ class DiskScanService: ObservableObject, DiskScanning {
     private nonisolated static func performScan(
         at url: URL,
         maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
         measurement: DiskSizeMeasurement,
         ignoreVanishedFiles: Bool,
         hasFullDiskAccessProvider: @escaping @Sendable () -> Bool,
@@ -210,6 +249,8 @@ class DiskScanService: ObservableObject, DiskScanning {
                 at: url,
                 currentDepth: 0,
                 maxDepth: maxDepth,
+                hotspotMaxDepth: hotspotMaxDepth,
+                hotspotMinSize: hotspotMinSize,
                 measurement: measurement,
                 ignoreVanishedFiles: ignoreVanishedFiles,
                 hasFullDiskAccess: hasFullDiskAccess,
@@ -232,6 +273,8 @@ class DiskScanService: ObservableObject, DiskScanning {
         at url: URL,
         currentDepth: Int,
         maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
         measurement: DiskSizeMeasurement,
         ignoreVanishedFiles: Bool,
         hasFullDiskAccess: Bool,
@@ -261,8 +304,9 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         var children: [DiskItem]? = nil
         var totalSize: Int64 = 0
+        let effectiveMaxDepth = max(maxDepth, hotspotMaxDepth ?? maxDepth)
 
-        if isDirectory && currentDepth < maxDepth {
+        if isDirectory && currentDepth < effectiveMaxDepth {
             // 扫描子目录
             do {
                 let contents = try fileManager.contentsOfDirectory(
@@ -283,6 +327,8 @@ class DiskScanService: ObservableObject, DiskScanning {
                             at: itemURL,
                             currentDepth: currentDepth + 1,
                             maxDepth: maxDepth,
+                            hotspotMaxDepth: hotspotMaxDepth,
+                            hotspotMinSize: hotspotMinSize,
                             measurement: measurement,
                             ignoreVanishedFiles: ignoreVanishedFiles,
                             hasFullDiskAccess: hasFullDiskAccess,
@@ -290,8 +336,10 @@ class DiskScanService: ObservableObject, DiskScanning {
                             rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
                             skippedPaths: &skippedPaths
                         )
-                        childItems.append(childItem)
                         totalSize += childItem.size
+                        if currentDepth < maxDepth || (childItem.isDirectory && childItem.size >= hotspotMinSize) {
+                            childItems.append(childItem)
+                        }
                     } catch is CancellationError {
                         throw CancellationError()
                     } catch {
@@ -309,7 +357,9 @@ class DiskScanService: ObservableObject, DiskScanning {
                     }
                 }
 
-                children = childItems.sorted { $0.size > $1.size }
+                if currentDepth < maxDepth || !childItems.isEmpty {
+                    children = childItems.sorted { $0.size > $1.size }
+                }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

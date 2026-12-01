@@ -117,10 +117,10 @@ class StorageService: SnapshotStoring {
             self.appSupportDirectory = appSupport.appendingPathComponent("DiskHog", isDirectory: true)
         }
         
-        // 配置 JSON 编码器和解码器
+        // 配置 JSON 编码器和解码器（紧凑输出以显著缩小每日快照体积）
         self.encoder = JSONEncoder()
         self.encoder.dateEncodingStrategy = .iso8601
-        self.encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        self.encoder.outputFormatting = [.sortedKeys]
         
         self.decoder = JSONDecoder()
         self.decoder.dateDecodingStrategy = .iso8601

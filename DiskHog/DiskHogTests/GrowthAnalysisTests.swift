@@ -109,6 +109,62 @@ final class GrowthAnalysisTests: XCTestCase {
     }
 
     @MainActor
+    func testCapacityRefreshWithTodaysBaselineLeavesScannerAndHistoryUntouched() async throws {
+        let storage = InMemoryStorageService()
+        let baseline = snapshot(0, entries: [entry("fixture", size: 100)])
+        try storage.saveSnapshot(baseline)
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let scheduler = SnapshotScheduler(storageService: storage, scanService: scanner,
+            permissionManager: StorageServiceTests.MockPermissionManager(), captureService: UsageCaptureService(scanner: scanner))
+        defer { scheduler.stop() }
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+
+        var currentFree: Int64 = 6_000
+        var readCount = 0
+        let monitor = VolumeCapacityMonitor {
+            readCount += 1
+            return VolumeCapacity(volumeID: "disk", total: 10_000, free: currentFree,
+                                  important: currentFree + 500, measuredAt: Date())
+        }
+        let first = monitor.refresh()
+        await monitor.refresh().value
+        await first.value
+        XCTAssertEqual(readCount, 1)
+        XCTAssertEqual(monitor.latest?.important, 6_500)
+
+        currentFree = 8_000
+        scheduler.handleActivity()
+        await monitor.refresh().value
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(monitor.latest?.important, 8_500)
+        XCTAssertEqual(scanner.scanCalls, 0)
+        XCTAssertEqual(try storage.loadSnapshots().map(\.id), [baseline.id])
+        XCTAssertEqual(scheduler.preparedDashboard?.comparison.current.availableSize, baseline.availableSize)
+    }
+
+    @MainActor
+    func testCapacityReadFailurePreservesLastReadingAndRecovers() async {
+        var shouldFail = true
+        let monitor = VolumeCapacityMonitor {
+            if shouldFail { throw CocoaError(.fileReadUnknown) }
+            return VolumeCapacity(volumeID: "disk", total: 100, free: 40, important: nil, measuredAt: Date())
+        }
+        await monitor.refresh().value
+        XCTAssertNil(monitor.latest)
+        XCTAssertTrue(monitor.readFailed)
+        shouldFail = false
+        await monitor.refresh().value
+        XCTAssertEqual(monitor.latest?.free, 40)
+        XCTAssertFalse(monitor.readFailed)
+        let measuredAt = monitor.latest?.measuredAt
+        shouldFail = true
+        await monitor.refresh().value
+        XCTAssertTrue(monitor.readFailed)
+        XCTAssertEqual(monitor.latest?.measuredAt, measuredAt)
+    }
+
+    @MainActor
     func testAutomaticRecordingDeduplicatesActivityAndManualScanPreservesBaseline() async throws {
         let storage = InMemoryStorageService()
         let scanner = StorageServiceTests.MockDiskScanService()
@@ -489,6 +545,292 @@ final class GrowthAnalysisTests: XCTestCase {
         scheduler.handleActivity()
         await scheduler.snapshotTask?.value
         XCTAssertEqual(try storage.loadSnapshots().count, 1)
+    }
+
+    func testSpaceAttributionClassifiesAllFourCategoriesWithoutDoubleCounting() throws {
+        let userHome = "/Users/fixture"
+        let scope = ["/Applications", "/Library", userHome]
+        func dirEntry(_ path: String, _ size: Int64) -> UsageEntry {
+            UsageEntry(
+                id: "directory:" + path,
+                name: URL(fileURLWithPath: path).lastPathComponent,
+                kind: .directory,
+                size: size,
+                locations: [.init(path: path, size: size, reason: "目录汇总")]
+            )
+        }
+        let chromeSize: Int64 = 12_000_000_000
+        let larkSize: Int64 = 15_000_000_000
+        let xcodeSize: Int64 = 20_000_000_000
+        let codexSize: Int64 = 22_000_000_000
+        let goCacheSize: Int64 = 5_000_000_000
+        let trashSize: Int64 = 2_000_000_000
+        let orphanSize: Int64 = 3_000_000_000
+        let migrationSize: Int64 = 1_000_000_000
+        let workspaceSize: Int64 = 10_000_000_000
+
+        let entries: [UsageEntry] = [
+            dirEntry(userHome, chromeSize + larkSize + xcodeSize + codexSize + goCacheSize + trashSize + orphanSize + migrationSize + workspaceSize),
+            dirEntry(userHome + "/Library", chromeSize + larkSize + xcodeSize + goCacheSize + orphanSize + migrationSize),
+            dirEntry(userHome + "/Library/Application Support", chromeSize + larkSize),
+            dirEntry(userHome + "/Library/Application Support/Google", chromeSize),
+            dirEntry(userHome + "/Library/Application Support/Google/Chrome", chromeSize),
+            dirEntry(userHome + "/Library/Application Support/LarkShell", larkSize),
+            dirEntry(userHome + "/Library/Developer", xcodeSize),
+            dirEntry(userHome + "/Library/Developer/Xcode", xcodeSize),
+            dirEntry(userHome + "/Library/Caches", goCacheSize + migrationSize),
+            dirEntry(userHome + "/Library/Caches/go-build", goCacheSize),
+            dirEntry(userHome + "/Library/Caches/com.example.workbuddy.BundleMigration", migrationSize),
+            dirEntry(userHome + "/Library/Containers", orphanSize),
+            dirEntry(userHome + "/Library/Containers/com.uninstalled.legacyapp", orphanSize),
+            dirEntry(userHome + "/.codex", codexSize),
+            dirEntry(userHome + "/.Trash", trashSize),
+            dirEntry(userHome + "/Workspace", workspaceSize),
+            dirEntry(userHome + "/Workspace/projectA", workspaceSize),
+        ]
+        let snap = DiskSnapshot(
+            date: Date(),
+            totalSize: 500_000_000_000,
+            availableSize: 200_000_000_000,
+            topItems: [],
+            source: .automatic,
+            analysis: UsageAnalysis(version: 1, volumeID: "disk", scope: scope, metric: "allocated-bytes-v3-depth5-same-device", startedAt: Date(), entries: entries)
+        )
+        let installed = [
+            InstalledApplication(bundleID: "com.google.Chrome", name: "Google Chrome", path: "/Applications/Google Chrome.app"),
+            InstalledApplication(bundleID: "com.example.workbuddy", name: "WorkBuddy", path: "/Applications/WorkBuddy.app"),
+        ]
+        let report = SpaceAttributionEngine.makeReport(current: snap, window: .previousRecord, history: [snap], installedApplications: installed)
+
+        let byName = Dictionary(uniqueKeysWithValues: report.culprits.map { ($0.name, $0) })
+        XCTAssertEqual(byName["Google Chrome"]?.category, .application)
+        XCTAssertEqual(byName["Google Chrome"]?.currentSize, chromeSize)
+        XCTAssertEqual(byName["飞书 (Lark)"]?.category, .application)
+        XCTAssertEqual(byName["Xcode 构建与设备支持"]?.category, .developerTool)
+        XCTAssertEqual(byName["Codex"]?.category, .developerTool)
+        XCTAssertEqual(byName["Go 工具链与构建缓存"]?.category, .developerTool)
+        XCTAssertEqual(byName["废纸篓 (.Trash)"]?.category, .residue)
+        XCTAssertEqual(byName["com.uninstalled.legacyapp"]?.category, .residue)
+        XCTAssertEqual(byName["WorkBuddy 更新备份"]?.category, .residue)
+        XCTAssertEqual(byName["Workspace/projectA"]?.category, .workspace)
+
+        // Disjoint invariant: sum of all culprit sizes equals total scanned space without ancestor double-counting.
+        let sumCulprits = report.culprits.reduce(Int64(0)) { $0 + $1.currentSize }
+        XCTAssertEqual(sumCulprits, report.scannedCurrentTotal)
+    }
+
+    func testSpaceAttributionCollapsesSingleChainHotspotsAndComputesSelfDelta() throws {
+        let userHome = "/Users/fixture"
+        let scope = [userHome]
+        func makeSnap(dayOffset: Int, usersSize: Int64) -> DiskSnapshot {
+            let date = Calendar.current.date(byAdding: .day, value: dayOffset, to: Date())!
+            func d(_ path: String, _ size: Int64) -> UsageEntry {
+                UsageEntry(id: "directory:" + path, name: URL(fileURLWithPath: path).lastPathComponent,
+                           kind: .directory, size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+            }
+            let entries = [
+                d(userHome, usersSize),
+                d(userHome + "/Library", usersSize),
+                d(userHome + "/Library/Application Support", usersSize),
+                d(userHome + "/Library/Application Support/LarkShell", usersSize),
+                d(userHome + "/Library/Application Support/LarkShell/aha", usersSize),
+                d(userHome + "/Library/Application Support/LarkShell/aha/users", usersSize),
+            ]
+            return DiskSnapshot(
+                date: date,
+                totalSize: 500_000_000_000,
+                availableSize: 200_000_000_000 - usersSize,
+                topItems: [],
+                source: .automatic,
+                analysis: UsageAnalysis(version: 1, volumeID: "disk", scope: scope, metric: "allocated-bytes-v3-depth5-same-device", startedAt: date, entries: entries)
+            )
+        }
+
+        let day1 = makeSnap(dayOffset: -1, usersSize: 1_000_000_000)
+        let day2 = makeSnap(dayOffset: 0, usersSize: 1_500_000_000)
+        let report = SpaceAttributionEngine.makeReport(current: day2, window: .previousRecord, history: [day2, day1], installedApplications: [])
+
+        // Single culprit without ancestor duplication, collapsing hotspot straight to LarkShell/aha/users.
+        XCTAssertEqual(report.culprits.count, 1)
+        let lark = try XCTUnwrap(report.culprits.first)
+        XCTAssertEqual(lark.name, "飞书 (Lark)")
+        XCTAssertEqual(lark.delta, 500_000_000)
+        XCTAssertEqual(lark.primaryHotspotPath, userHome + "/Library/Application Support/LarkShell/aha/users")
+        XCTAssertEqual(lark.primaryHotspotDelta, 500_000_000)
+
+        // Verify selfDelta in DirectoryDeltaNode: intermediate wrappers have 0 selfDelta, leaf has +500 MB.
+        let byPath = Dictionary(uniqueKeysWithValues: report.allDirectoryNodes.map { ($0.path, $0) })
+        XCTAssertEqual(byPath[userHome + "/Library/Application Support/LarkShell"]?.selfDelta, 0)
+        XCTAssertEqual(byPath[userHome + "/Library/Application Support/LarkShell/aha"]?.selfDelta, 0)
+        XCTAssertEqual(byPath[userHome + "/Library/Application Support/LarkShell/aha/users"]?.selfDelta, 500_000_000)
+    }
+
+    func testComparisonWindowsAndMultiDayGrowthStreak() throws {
+        let userHome = "/Users/fixture"
+        let scope = [userHome]
+        let baseDate = Date()
+        func makeSnap(dayOffset: Int, cacheSize: Int64) -> DiskSnapshot {
+            let date = Calendar.current.date(byAdding: .day, value: dayOffset, to: baseDate)!
+            func d(_ path: String, _ size: Int64) -> UsageEntry {
+                UsageEntry(id: "directory:" + path, name: URL(fileURLWithPath: path).lastPathComponent,
+                           kind: .directory, size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+            }
+            let entries = [
+                d(userHome, cacheSize),
+                d(userHome + "/Library", cacheSize),
+                d(userHome + "/Library/Caches", cacheSize),
+                d(userHome + "/Library/Caches/go-build", cacheSize),
+            ]
+            return DiskSnapshot(
+                date: date,
+                totalSize: 500_000_000_000,
+                availableSize: 200_000_000_000 - cacheSize,
+                topItems: [],
+                source: .automatic,
+                analysis: UsageAnalysis(version: 1, volumeID: "disk", scope: scope, metric: "allocated-bytes-v3-depth5-same-device", startedAt: date, entries: entries)
+            )
+        }
+
+        let sMinus6 = makeSnap(dayOffset: -6, cacheSize: 100_000_000)
+        let sMinus3 = makeSnap(dayOffset: -3, cacheSize: 100_000_000)
+        let sMinus2 = makeSnap(dayOffset: -2, cacheSize: 150_000_000)
+        let sMinus1 = makeSnap(dayOffset: -1, cacheSize: 210_000_000)
+        let sToday = makeSnap(dayOffset: 0, cacheSize: 300_000_000)
+        let history = [sToday, sMinus1, sMinus2, sMinus3, sMinus6]
+
+        let prevReport = SpaceAttributionEngine.makeReport(current: sToday, window: .previousRecord, history: history, installedApplications: [])
+        XCTAssertEqual(prevReport.baseline?.id, sMinus1.id)
+        XCTAssertEqual(prevReport.culprits.first?.delta, 90_000_000)
+        XCTAssertEqual(prevReport.culprits.first?.growthStreak, 3)
+
+        let weekReport = SpaceAttributionEngine.makeReport(current: sToday, window: .days7, history: history, installedApplications: [])
+        XCTAssertEqual(weekReport.baseline?.id, sMinus6.id)
+        XCTAssertEqual(weekReport.culprits.first?.delta, 200_000_000)
+
+        let customReport = SpaceAttributionEngine.makeReport(current: sToday, window: .custom(sMinus3.id), history: history, installedApplications: [])
+        XCTAssertEqual(customReport.baseline?.id, sMinus3.id)
+        XCTAssertEqual(customReport.culprits.first?.delta, 200_000_000)
+    }
+
+    @MainActor
+    func testDeepHotspotMaterializationAndUserCachesSettingPersistence() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DiskHogHotspot-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let deepBig = root.appendingPathComponent("d1/d2/d3/d4/d5/d6/bigHotspot")
+        let deepTiny = root.appendingPathComponent("d1/d2/d3/d4/d5/d6/tinyFolder")
+        try FileManager.default.createDirectory(at: deepBig, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: deepTiny, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4096).write(to: deepBig.appendingPathComponent("payload.bin"))
+        try Data(repeating: 1, count: 128).write(to: deepTiny.appendingPathComponent("small.bin"))
+
+        let scanner = DiskScanService(measurement: .logical)
+        let report = try await scanner.scanDirectoryWithReport(
+            at: root,
+            maxDepth: 5,
+            hotspotMaxDepth: 8,
+            hotspotMinSize: 2048,
+            useCache: false
+        )
+        XCTAssertTrue(report.isComplete)
+        XCTAssertEqual(report.item.size, 4096 + 128)
+
+        let analysis = UsageAnalysisService.analyze(
+            items: [report.item],
+            applications: [],
+            home: root,
+            scope: [root.standardizedFileURL.path],
+            volumeID: "disk",
+            startedAt: Date()
+        )
+        let dirPaths = Set(analysis.entries.filter { $0.kind == .directory }.map { String($0.id.dropFirst("directory:".count)) })
+        XCTAssertTrue(dirPaths.contains(deepBig.standardizedFileURL.path), "Large deep hotspot (>= threshold) must be materialized down to depth 8")
+        XCTAssertFalse(dirPaths.contains(deepTiny.standardizedFileURL.path), "Tiny deep folder (< threshold) beyond depth 5 must not bloat snapshot")
+
+        // Verify userCaches preference persists across scheduler restarts
+        let suite = "DiskHogUserCachesTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let mockScanner = StorageServiceTests.MockDiskScanService()
+        let capture = UsageCaptureService(scanner: mockScanner)
+        XCTAssertFalse(capture.includesUserCaches)
+        let recorder = SnapshotScheduler(storageService: InMemoryStorageService(), scanService: mockScanner,
+                                         captureService: capture, defaults: defaults)
+        recorder.setIncludesUserCaches(true)
+        XCTAssertTrue(capture.includesUserCaches)
+        let secondCapture = UsageCaptureService(scanner: mockScanner)
+        let restarted = SnapshotScheduler(storageService: InMemoryStorageService(), scanService: mockScanner,
+                                          captureService: secondCapture, defaults: defaults)
+        XCTAssertTrue(restarted.includesUserCaches)
+        XCTAssertTrue(secondCapture.includesUserCaches)
+    }
+
+    func testChangeFilterPrunesDirectoryBranchesAndColumnSortOrdersConsistently() {
+        let home = "/Users/tester"
+        let t1 = Date(timeIntervalSince1970: 1_760_000_000)
+        let t2 = t1.addingTimeInterval(86_400)
+
+        func dir(_ path: String, _ size: Int64) -> UsageEntry {
+            UsageEntry(id: "directory:" + path, name: (path as NSString).lastPathComponent, kind: .directory,
+                       size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+        }
+
+        // Day 1 -> Day 2: ~/Library shrinks overall (-10 GB) because OldCache shrank -12 GB,
+        // while ~/Library/Application Support/Todesk/dumps grew +2 GB and ~/Static stayed flat.
+        let prevEntries = [
+            dir(home, 40_000_000_000),
+            dir("\(home)/Library", 25_000_000_000),
+            dir("\(home)/Library/Caches", 20_000_000_000),
+            dir("\(home)/Library/Caches/OldCache", 20_000_000_000),
+            dir("\(home)/Library/Application Support", 5_000_000_000),
+            dir("\(home)/Library/Application Support/Todesk", 5_000_000_000),
+            dir("\(home)/Library/Application Support/Todesk/dumps", 5_000_000_000),
+            dir("\(home)/Static", 15_000_000_000)
+        ]
+        let curEntries = [
+            dir(home, 30_000_000_000),
+            dir("\(home)/Library", 15_000_000_000),
+            dir("\(home)/Library/Caches", 8_000_000_000),
+            dir("\(home)/Library/Caches/OldCache", 8_000_000_000),
+            dir("\(home)/Library/Application Support", 7_000_000_000),
+            dir("\(home)/Library/Application Support/Todesk", 7_000_000_000),
+            dir("\(home)/Library/Application Support/Todesk/dumps", 7_000_000_000),
+            dir("\(home)/Static", 15_000_000_000)
+        ]
+
+        let scope = [home]
+        let snap1 = DiskSnapshot(date: t1, totalSize: 500_000_000_000, availableSize: 200_000_000_000, topItems: [], source: .automatic,
+                                 analysis: UsageAnalysis(version: 1, volumeID: "v", scope: scope, metric: "allocated-bytes-v3-depth5-same-device", startedAt: t1, entries: prevEntries))
+        let snap2 = DiskSnapshot(date: t2, totalSize: 500_000_000_000, availableSize: 210_000_000_000, topItems: [], source: .automatic,
+                                 analysis: UsageAnalysis(version: 1, volumeID: "v", scope: scope, metric: "allocated-bytes-v3-depth5-same-device", startedAt: t2, entries: curEntries))
+
+        let report = SpaceAttributionEngine.makeReport(current: snap2, window: .previousRecord, history: [snap1, snap2], installedApplications: [])
+
+        // Increased branch pruning keeps ~/Library -> Application Support -> Todesk -> dumps, drops Static & Caches.
+        let increasedRoots = report.filteredTreeRoots(filter: .increased)
+        XCTAssertEqual(increasedRoots.map(\.path), [home])
+        let homeKidsInc = increasedRoots[0].children
+        XCTAssertEqual(homeKidsInc.map(\.path), ["\(home)/Library"])
+        XCTAssertEqual(homeKidsInc[0].children.map(\.path), ["\(home)/Library/Application Support"])
+
+        let autoInc = report.autoExpandedAncestors(in: increasedRoots, filter: .increased)
+        XCTAssertTrue(autoInc.contains("\(home)/Library/Application Support/Todesk"))
+        XCTAssertFalse(autoInc.contains("\(home)/Library/Caches"))
+
+        // Decreased branch pruning keeps Caches/OldCache and drops Todesk & Static.
+        let decreasedRoots = report.filteredTreeRoots(filter: .decreased)
+        XCTAssertEqual(decreasedRoots[0].children.map(\.path), ["\(home)/Library"])
+        XCTAssertEqual(decreasedRoots[0].children[0].children.map(\.path), ["\(home)/Library/Caches"])
+        let autoDec = report.autoExpandedAncestors(in: decreasedRoots, filter: .decreased)
+        XCTAssertTrue(autoDec.contains("\(home)/Library/Caches"))
+
+        // Culprit filter + column sort consistency
+        let incCulprits = report.filteredCulprits(category: nil, filter: .increased, sort: .deltaDescending, search: "")
+        XCTAssertEqual(incCulprits.map(\.name), ["Todesk"])
+        let decCulprits = report.filteredCulprits(category: nil, filter: .decreased, sort: .deltaAscending, search: "")
+        XCTAssertEqual(decCulprits.map(\.name), ["OldCache"])
+        let allBySizeAsc = report.filteredCulprits(category: nil, filter: .all, sort: .sizeAscending, search: "")
+        XCTAssertEqual(allBySizeAsc.first?.name, "Todesk")
+        XCTAssertEqual(allBySizeAsc.last?.name, "Static")
     }
 
 }

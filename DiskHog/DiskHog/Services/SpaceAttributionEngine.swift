@@ -1,0 +1,599 @@
+import Foundation
+
+enum SpaceAttributionEngine {
+    static func discoveredSystemApplications() -> [InstalledApplication] {
+        SpaceAttributionClassifier.discoveredSystemApplications()
+    }
+
+    static func makeReport(
+        current: DiskSnapshot,
+        window: ComparisonWindow,
+        history: [DiskSnapshot],
+        installedApplications: [InstalledApplication]? = nil
+    ) -> SpaceInsightsReport {
+        let comparable = ComparisonWindow.comparableHistory(for: current, in: history)
+        let baseline = ComparisonWindow.resolveBaseline(for: current, window: window, history: history)
+        return makeReport(
+            current: current,
+            baseline: baseline,
+            window: window,
+            comparableSnapshots: comparable,
+            installedApplications: installedApplications
+        )
+    }
+
+    static func makeReport(
+        current: DiskSnapshot,
+        baseline: DiskSnapshot?,
+        window: ComparisonWindow,
+        comparableSnapshots: [DiskSnapshot],
+        installedApplications: [InstalledApplication]? = nil
+    ) -> SpaceInsightsReport {
+        guard let analysis = current.analysis else {
+            return SpaceInsightsReport(
+                current: current,
+                baseline: baseline,
+                window: window,
+                comparableSnapshots: comparableSnapshots,
+                homePath: normalizePath(FileManager.default.homeDirectoryForCurrentUser.path),
+                scannedCurrentTotal: 0,
+                scannedPreviousTotal: nil,
+                categoryTotals: [:],
+                culprits: [],
+                maxCulpritSize: 1,
+                rootNodes: [],
+                allDirectoryNodes: []
+            )
+        }
+
+        let scopeRoots = analysis.scope.map(normalizePath).sorted()
+        let homePath = inferHomePath(scope: scopeRoots, entries: analysis.entries)
+
+        // 1. Collect directory sizes and application inventory from current & baseline snapshots.
+        var currentDirSizes: [String: Int64] = [:]
+        currentDirSizes.reserveCapacity(analysis.entries.count)
+        var snapshotAppsByID: [String: InstalledApplication] = [:]
+        var snapshotAppsByPath: [String: InstalledApplication] = [:]
+        var snapshotAppEntries: [UsageEntry] = []
+
+        for entry in analysis.entries {
+            switch entry.kind {
+            case .directory:
+                let path = normalizePath(String(entry.id.dropFirst("directory:".count)))
+                currentDirSizes[path] = entry.size
+            case .application:
+                snapshotAppEntries.append(entry)
+                let bundleID = String(entry.id.dropFirst("application:".count))
+                let bundleLoc = entry.locations.first(where: { $0.path.hasSuffix(".app") })?.path ?? ""
+                let app = InstalledApplication(bundleID: bundleID, name: entry.name, path: normalizePath(bundleLoc))
+                snapshotAppsByID[bundleID] = app
+                if !bundleLoc.isEmpty {
+                    snapshotAppsByPath[normalizePath(bundleLoc)] = app
+                }
+            }
+        }
+
+        var prevDirSizes: [String: Int64] = [:]
+        if let prevAnalysis = baseline?.analysis {
+            prevDirSizes.reserveCapacity(prevAnalysis.entries.count)
+            for entry in prevAnalysis.entries {
+                switch entry.kind {
+                case .directory:
+                    let path = normalizePath(String(entry.id.dropFirst("directory:".count)))
+                    prevDirSizes[path] = entry.size
+                case .application:
+                    let bundleID = String(entry.id.dropFirst("application:".count))
+                    if snapshotAppsByID[bundleID] == nil {
+                        let bundleLoc = entry.locations.first(where: { $0.path.hasSuffix(".app") })?.path ?? ""
+                        let app = InstalledApplication(bundleID: bundleID, name: entry.name, path: normalizePath(bundleLoc))
+                        snapshotAppsByID[bundleID] = app
+                        if !bundleLoc.isEmpty {
+                            snapshotAppsByPath[normalizePath(bundleLoc)] = app
+                        }
+                    }
+                }
+            }
+        }
+
+        // Supplement with discovered system applications unless caller explicitly injected a list.
+        let extraApps = installedApplications ?? discoveredSystemApplications()
+        for app in extraApps {
+            if snapshotAppsByID[app.bundleID] == nil {
+                snapshotAppsByID[app.bundleID] = app
+            }
+            let normPath = normalizePath(app.path)
+            if !normPath.isEmpty && snapshotAppsByPath[normPath] == nil {
+                snapshotAppsByPath[normPath] = app
+            }
+        }
+        let appsByName = Dictionary(grouping: snapshotAppsByID.values, by: { $0.name })
+        let allAppsSortedByBundleLen = snapshotAppsByID.values.sorted { $0.bundleID.count > $1.bundleID.count }
+
+        // Ensure synthetic fixture application locations exist in currentDirSizes / prevDirSizes.
+        for appEntry in snapshotAppEntries {
+            for loc in appEntry.locations {
+                let p = normalizePath(loc.path)
+                if currentDirSizes[p] == nil {
+                    currentDirSizes[p] = loc.size
+                }
+            }
+        }
+        if let prevAnalysis = baseline?.analysis {
+            for entry in prevAnalysis.entries where entry.kind == .application {
+                for loc in entry.locations {
+                    let p = normalizePath(loc.path)
+                    if prevDirSizes[p] == nil {
+                        prevDirSizes[p] = loc.size
+                    }
+                }
+            }
+        }
+
+        // Synthesize missing ancestor paths up to containing scope root for sparse/synthetic fixtures.
+        let rootSet = Set(scopeRoots)
+        var allPaths = Set(currentDirSizes.keys)
+        allPaths.formUnion(prevDirSizes.keys)
+
+        var synthesized: Set<String> = []
+        for path in Array(allPaths) {
+            guard let root = containingRoot(for: path, sortedRoots: scopeRoots) else { continue }
+            var cursor = path
+            while cursor != root && cursor.count > root.count {
+                let parent = parentPath(cursor)
+                if parent == cursor { break }
+                if allPaths.insert(parent).inserted {
+                    synthesized.insert(parent)
+                }
+                cursor = parent
+            }
+        }
+
+        // Build parent -> children map.
+        var childrenByParent: [String: [String]] = [:]
+        childrenByParent.reserveCapacity(allPaths.count / 2 + 16)
+        var activeRoots: [String] = []
+        for path in allPaths {
+            if rootSet.contains(path) {
+                activeRoots.append(path)
+                continue
+            }
+            let parent = parentPath(path)
+            if allPaths.contains(parent) {
+                childrenByParent[parent, default: []].append(path)
+            } else {
+                activeRoots.append(path)
+            }
+        }
+        activeRoots.sort()
+
+        // Fill synthesized intermediate parent sizes bottom-up (only for sparse fixtures where ancestors weren't stored).
+        if !synthesized.isEmpty {
+            let byDepthDesc = synthesized.sorted { pathDepth($0) > pathDepth($1) }
+            for path in byDepthDesc {
+                let kids = childrenByParent[path] ?? []
+                if currentDirSizes[path] == nil {
+                    currentDirSizes[path] = kids.reduce(0) { $0 + (currentDirSizes[$1] ?? 0) }
+                }
+                if baseline != nil, prevDirSizes[path] == nil {
+                    prevDirSizes[path] = kids.reduce(0) { $0 + (prevDirSizes[$1] ?? 0) }
+                }
+            }
+        }
+
+        // Compute baseline max relative depth per root so newly materialized depth 6-8 hotspots don't invent fake deltas.
+        var baselineMaxRelativeDepth: [String: Int] = [:]
+        if baseline != nil {
+            for path in prevDirSizes.keys {
+                if let root = containingRoot(for: path, sortedRoots: scopeRoots) {
+                    let rel = relativeDepth(of: path, under: root)
+                    if rel > (baselineMaxRelativeDepth[root] ?? 0) {
+                        baselineMaxRelativeDepth[root] = rel
+                    }
+                }
+            }
+        }
+
+        func previousSize(for path: String) -> Int64? {
+            guard baseline != nil else { return nil }
+            if let existing = prevDirSizes[path] { return existing }
+            if let root = containingRoot(for: path, sortedRoots: scopeRoots) {
+                let maxDepth = max(5, baselineMaxRelativeDepth[root] ?? 5)
+                if relativeDepth(of: path, under: root) > maxDepth {
+                    return nil
+                }
+            }
+            return 0
+        }
+
+        // 2. Top-down disjoint attribution pass.
+        struct OwnerAccumulator {
+            var name: String
+            var category: SpaceCategory
+            var bundleID: String?
+            var appBundlePath: String?
+            var locations: [SpaceCulpritLocation] = []
+        }
+
+        let classifier = SpaceAttributionClassifier(
+            homePath: homePath,
+            rootSet: rootSet,
+            childrenByParent: childrenByParent,
+            snapshotAppsByID: snapshotAppsByID,
+            snapshotAppsByPath: snapshotAppsByPath,
+            appsByName: appsByName,
+            allAppsSortedByBundleLen: allAppsSortedByBundleLen
+        )
+
+        func findHotspot(under rootPath: String, rootDelta: Int64?, rootSize: Int64) -> (String, Int64?) {
+            var currentPath = rootPath
+            var currentDelta = rootDelta
+            var currentSize = rootSize
+
+            while let children = childrenByParent[currentPath], !children.isEmpty {
+                if let delta = currentDelta, delta > 0 {
+                    var bestChild: (String, Int64, Int64)?
+                    for child in children {
+                        let cSize = currentDirSizes[child] ?? 0
+                        guard let cPrev = previousSize(for: child) else { continue }
+                        let cDelta = cSize - cPrev
+                        if cDelta > 0, bestChild == nil || cDelta > bestChild!.1 {
+                            bestChild = (child, cDelta, cSize)
+                        }
+                    }
+                    let threshold = max(1_000_000, Int64(Double(delta) * 0.6))
+                    if let best = bestChild, best.1 >= threshold {
+                        currentPath = best.0
+                        currentDelta = best.1
+                        currentSize = best.2
+                        continue
+                    }
+                    break
+                } else if currentSize > 0 {
+                    var bestChild: (String, Int64)?
+                    for child in children {
+                        let cSize = currentDirSizes[child] ?? 0
+                        if bestChild == nil || cSize > bestChild!.1 {
+                            bestChild = (child, cSize)
+                        }
+                    }
+                    if let best = bestChild, best.1 >= Int64(Double(currentSize) * 0.85) {
+                        currentPath = best.0
+                        currentSize = best.1
+                        currentDelta = previousSize(for: best.0).map { best.1 - $0 }
+                        continue
+                    }
+                    break
+                } else {
+                    break
+                }
+            }
+            return (currentPath, currentDelta)
+        }
+
+        var accumulators: [String: OwnerAccumulator] = [:]
+        var nodeOwnerMap: [String: (String, SpaceCategory)] = [:]
+
+        func claimTree(_ path: String) {
+            if classifier.isWrapperContainer(path) {
+                for child in childrenByParent[path] ?? [] {
+                    claimTree(child)
+                }
+                return
+            }
+            let match = classifier.classifyNode(path)
+            nodeOwnerMap[path] = (match.name, match.category)
+            let curSize = currentDirSizes[path] ?? 0
+            let prevSize = previousSize(for: path)
+            let delta = prevSize.map { curSize - $0 }
+            let (hotspotPath, hotspotDelta) = findHotspot(under: path, rootDelta: delta, rootSize: curSize)
+            let location = SpaceCulpritLocation(
+                path: path,
+                currentSize: curSize,
+                previousSize: prevSize,
+                reason: match.reason,
+                hotspotPath: hotspotPath,
+                hotspotDelta: hotspotDelta
+            )
+            if var existing = accumulators[match.id] {
+                if existing.appBundlePath == nil, let appPath = match.appBundlePath {
+                    existing.appBundlePath = appPath
+                }
+                existing.locations.append(location)
+                accumulators[match.id] = existing
+            } else {
+                accumulators[match.id] = OwnerAccumulator(
+                    name: match.name,
+                    category: match.category,
+                    bundleID: match.bundleID,
+                    appBundlePath: match.appBundlePath,
+                    locations: [location]
+                )
+            }
+        }
+
+        for root in activeRoots {
+            claimTree(root)
+        }
+
+        // 3. Build SpaceCulprit list & compute multi-day growth streaks.
+        let streakSnapshots = Array(comparableSnapshots.suffix(6)) + [current]
+        let streakThreshold: Int64 = 5 * 1024 * 1024
+
+        func computeStreak(culpritID: String, locations: [SpaceCulpritLocation]) -> Int {
+            guard streakSnapshots.count >= 2 else { return 0 }
+            var sizes: [Int64] = []
+            sizes.reserveCapacity(streakSnapshots.count)
+            for snap in streakSnapshots {
+                guard let a = snap.analysis else { return 0 }
+                var sum: Int64 = 0
+                for loc in locations {
+                    sum += a.entrySize(forID: "directory:" + loc.path)
+                }
+                if sum == 0 {
+                    sum = a.entrySize(forID: culpritID)
+                }
+                sizes.append(sum)
+            }
+            var streak = 0
+            for idx in stride(from: sizes.count - 1, through: 1, by: -1) {
+                if sizes[idx] - sizes[idx - 1] >= streakThreshold {
+                    streak += 1
+                } else {
+                    break
+                }
+            }
+            return streak
+        }
+
+        var culprits: [SpaceCulprit] = []
+        culprits.reserveCapacity(accumulators.count)
+        var categorySizeMap: [SpaceCategory: Int64] = [:]
+        var categoryPrevMap: [SpaceCategory: Int64] = [:]
+
+        for (id, acc) in accumulators {
+            let sortedLocations = acc.locations.sorted { lhs, rhs in
+                let lAbs = abs(lhs.delta ?? 0), rAbs = abs(rhs.delta ?? 0)
+                if lAbs != rAbs { return lAbs > rAbs }
+                return lhs.currentSize == rhs.currentSize ? lhs.path < rhs.path : lhs.currentSize > rhs.currentSize
+            }
+            let totalSize = sortedLocations.reduce(0) { $0 + $1.currentSize }
+            let totalPrev: Int64? = baseline == nil ? nil : sortedLocations.reduce(0) { $0 + ($1.previousSize ?? $1.currentSize) }
+
+            let primaryLocation: SpaceCulpritLocation? = {
+                if let growing = sortedLocations.filter({ ($0.delta ?? 0) > 0 }).max(by: { ($0.delta ?? 0) < ($1.delta ?? 0) }) {
+                    return growing
+                }
+                return sortedLocations.max(by: { $0.currentSize < $1.currentSize })
+            }()
+
+            let streak = computeStreak(culpritID: id, locations: sortedLocations)
+            let culprit = SpaceCulprit(
+                id: id,
+                name: acc.name,
+                category: acc.category,
+                bundleID: acc.bundleID,
+                appBundlePath: acc.appBundlePath,
+                currentSize: totalSize,
+                previousSize: totalPrev,
+                growthStreak: streak,
+                primaryHotspotPath: primaryLocation?.hotspotPath ?? sortedLocations.first?.path ?? "",
+                primaryHotspotDelta: primaryLocation?.hotspotDelta ?? primaryLocation?.delta,
+                locations: sortedLocations
+            )
+            culprits.append(culprit)
+            categorySizeMap[acc.category, default: 0] += totalSize
+            if let totalPrev {
+                categoryPrevMap[acc.category, default: 0] += totalPrev
+            }
+        }
+
+        var categoryTotals: [SpaceCategory: SpaceCategorySummary] = [:]
+        for cat in SpaceCategory.allCases {
+            let sz = categorySizeMap[cat] ?? 0
+            let delta: Int64? = baseline == nil ? nil : sz - (categoryPrevMap[cat] ?? 0)
+            categoryTotals[cat] = SpaceCategorySummary(category: cat, size: sz, delta: delta)
+        }
+
+        // 4. Build hierarchical DirectoryDeltaNode tree.
+        var allNodes: [DirectoryDeltaNode] = []
+        allNodes.reserveCapacity(allPaths.count)
+
+        func buildTree(_ path: String, depth: Int) -> DirectoryDeltaNode {
+            let childPaths = childrenByParent[path] ?? []
+            var childNodes: [DirectoryDeltaNode] = []
+            childNodes.reserveCapacity(childPaths.count)
+            for child in childPaths {
+                childNodes.append(buildTree(child, depth: depth + 1))
+            }
+            let curSize = currentDirSizes[path] ?? 0
+            let prevSize = previousSize(for: path)
+            let totalDelta = prevSize.map { curSize - $0 }
+            let selfDelta: Int64?
+            if let totalDelta {
+                if childNodes.isEmpty {
+                    selfDelta = totalDelta
+                } else {
+                    let childDeltaSum = childNodes.reduce(Int64(0)) { $0 + ($1.totalDelta ?? 0) }
+                    selfDelta = totalDelta - childDeltaSum
+                }
+            } else {
+                selfDelta = nil
+            }
+            let owner = nodeOwnerMap[path]
+            let node = DirectoryDeltaNode(
+                path: path,
+                name: path == homePath ? "个人目录 (~)" : lastComponent(path),
+                depth: depth,
+                currentSize: curSize,
+                previousSize: prevSize,
+                selfDelta: selfDelta,
+                ownerName: owner?.0,
+                ownerCategory: owner?.1,
+                children: childNodes
+            )
+            allNodes.append(node)
+            return node
+        }
+
+        let rootNodes = activeRoots.map { buildTree($0, depth: 0) }
+        let scannedCurrentTotal = rootNodes.reduce(0) { $0 + $1.currentSize }
+        let scannedPreviousTotal: Int64? = baseline == nil ? nil : rootNodes.reduce(0) { $0 + ($1.previousSize ?? 0) }
+        let maxCulpritSize = max(1, culprits.map(\.currentSize).max() ?? 1)
+
+        return SpaceInsightsReport(
+            current: current,
+            baseline: baseline,
+            window: window,
+            comparableSnapshots: comparableSnapshots,
+            homePath: homePath,
+            scannedCurrentTotal: scannedCurrentTotal,
+            scannedPreviousTotal: scannedPreviousTotal,
+            categoryTotals: categoryTotals,
+            culprits: culprits,
+            maxCulpritSize: maxCulpritSize,
+            rootNodes: rootNodes,
+            allDirectoryNodes: allNodes
+        )
+    }
+
+    static func normalizePath(_ path: String) -> String {
+        guard path.count > 1 else { return path }
+        var result = path
+        while result.count > 1 && result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
+    }
+
+    static func parentPath(_ path: String) -> String {
+        guard path.count > 1, let slash = path.lastIndex(of: "/") else { return "/" }
+        if slash == path.startIndex { return "/" }
+        return String(path[..<slash])
+    }
+
+    static func lastComponent(_ path: String) -> String {
+        guard path.count > 1, let slash = path.lastIndex(of: "/") else { return path }
+        return String(path[path.index(after: slash)...])
+    }
+
+    private static func pathDepth(_ path: String) -> Int {
+        path.utf8.reduce(0) { $0 + ($1 == 47 ? 1 : 0) }
+    }
+
+    private static func containingRoot(for path: String, sortedRoots: [String]) -> String? {
+        var best: String?
+        for root in sortedRoots {
+            if path == root || path.hasPrefix(root + "/") {
+                if best == nil || root.count > best!.count {
+                    best = root
+                }
+            }
+        }
+        return best
+    }
+
+    private static func relativeDepth(of path: String, under root: String) -> Int {
+        guard path != root, path.hasPrefix(root + "/") else { return 0 }
+        let tail = path.dropFirst(root.count + 1)
+        return tail.utf8.reduce(1) { $0 + ($1 == 47 ? 1 : 0) }
+    }
+
+    private static func inferHomePath(scope: [String], entries: [UsageEntry]) -> String {
+        if let usersRoot = scope.first(where: { $0.hasPrefix("/Users/") }) {
+            return usersRoot
+        }
+        for root in scope where root != "/Applications" && root != "/Library" && !root.hasPrefix("/private/var/folders") && !root.hasPrefix("/var/folders") {
+            let libraryID = "directory:" + root + "/Library"
+            if entries.contains(where: { $0.id == libraryID }) {
+                return root
+            }
+        }
+        if let nonSystem = scope.first(where: { $0 != "/Applications" && $0 != "/Library" && !$0.hasPrefix("/private/var/folders") && !$0.hasPrefix("/var/folders") }) {
+            return nonSystem
+        }
+        return normalizePath(FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path)
+    }
+}
+
+@MainActor
+final class SpaceInsightsCoordinator: ObservableObject {
+    private struct CacheKey: Hashable {
+        let currentID: UUID
+        let baselineID: UUID?
+        let historyCount: Int
+    }
+
+    @Published var window: ComparisonWindow {
+        didSet {
+            if let key = window.storageKey {
+                defaults?.set(key, forKey: "preferredComparisonWindow")
+            }
+        }
+    }
+    @Published private(set) var report: SpaceInsightsReport?
+    @Published private(set) var isComputing = false
+
+    private let defaults: UserDefaults?
+    private var cache: [CacheKey: SpaceInsightsReport] = [:]
+    private var computeTask: Task<Void, Never>?
+
+    init(defaults: UserDefaults? = .standard) {
+        self.defaults = defaults
+        self.window = ComparisonWindow(storageKey: defaults?.string(forKey: "preferredComparisonWindow"))
+    }
+
+    func update(current: DiskSnapshot?, history: [DiskSnapshot]) {
+        guard let current else {
+            computeTask?.cancel()
+            isComputing = false
+            report = nil
+            return
+        }
+        let comparable = ComparisonWindow.comparableHistory(for: current, in: history)
+        let baseline = ComparisonWindow.resolveBaseline(for: current, window: window, history: history)
+        let key = CacheKey(currentID: current.id, baselineID: baseline?.id, historyCount: history.count)
+        if let cached = cache[key] {
+            computeTask?.cancel()
+            isComputing = false
+            if report?.current.id != cached.current.id ||
+                report?.baseline?.id != cached.baseline?.id ||
+                report?.window != window {
+                report = cached
+            }
+            return
+        }
+
+        // Compute small/sample snapshots synchronously so UI tests and previews render on frame 1.
+        if (current.analysis?.entries.count ?? 0) < 2_500 {
+            computeTask?.cancel()
+            isComputing = false
+            let built = SpaceAttributionEngine.makeReport(
+                current: current,
+                baseline: baseline,
+                window: window,
+                comparableSnapshots: comparable
+            )
+            cache[key] = built
+            report = built
+            return
+        }
+
+        computeTask?.cancel()
+        isComputing = true
+        let activeWindow = window
+        computeTask = Task {
+            let built = await Task.detached(priority: .userInitiated) {
+                SpaceAttributionEngine.makeReport(
+                    current: current,
+                    baseline: baseline,
+                    window: activeWindow,
+                    comparableSnapshots: comparable
+                )
+            }.value
+            guard !Task.isCancelled else { return }
+            cache[key] = built
+            report = built
+            isComputing = false
+        }
+    }
+}
