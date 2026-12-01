@@ -37,7 +37,8 @@ xcrun stapler validate "$APP"
 xcrun stapler validate "$DMG"
 spctl -a -t execute "$APP"
 spctl -a -t open --context context:primary-signature "$DMG"
-lipo "$APP/Contents/MacOS/DiskHog" -verify_arch arm64 x86_64
+ARCHS=" $(lipo -archs "$APP/Contents/MacOS/DiskHog") "
+[[ "$ARCHS" == *" arm64 "* && "$ARCHS" == *" x86_64 "* ]] || { echo 'Binary must contain arm64 and x86_64'; exit 1; }
 mkdir -p "$PROJECT_ROOT/dist"
 OUTPUT="$(mktemp -d "$PROJECT_ROOT/dist/DiskHog-$VERSION-$BUILD.XXXXXX")"
 # Keep failed outputs for diagnosis; only point current at a fully verified result.
