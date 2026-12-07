@@ -82,7 +82,6 @@ struct UsageAnalysisService {
 
 struct UsageCapture {
     let snapshot: DiskSnapshot
-    let items: [DiskItem]
 }
 
 @MainActor
@@ -153,6 +152,7 @@ final class UsageCaptureService {
                 maxDepth: 5,
                 hotspotMaxDepth: 8,
                 hotspotMinSize: 20 * 1024 * 1024,
+                includeFiles: false,
                 useCache: false
             )
             guard report.isComplete else {
@@ -162,22 +162,37 @@ final class UsageCaptureService {
         }
         try Task.checkCancellation()
         let capacity = try await VolumeCapacity.read(at: home)
+        let topItems = Array(items.sorted { $0.size > $1.size }.prefix(20)).map { item in
+            var summary = item
+            summary.children = nil
+            return summary
+        }
         let capturedItems = items
+        items.removeAll(keepingCapacity: false)
         let volumeID = capacity.volumeID
         let capturedHome = home
         let metric = scanner.measurement == .allocated ? "allocated-bytes-v3-depth5-same-device" : "logical-bytes-v3-depth5-same-device"
         let task = Task.detached(priority: .utility) {
             try Task.checkCancellation()
-            let applications = UsageAnalysisService.discoverApplications(in: capturedItems)
-            let analysis = UsageAnalysisService.analyze(items: capturedItems, applications: applications, home: capturedHome,
-                                                        scope: scope, volumeID: volumeID, startedAt: startedAt, metric: metric)
+            let analysis: UsageAnalysis = autoreleasepool {
+                let applications = UsageAnalysisService.discoverApplications(in: capturedItems)
+                return UsageAnalysisService.analyze(
+                    items: capturedItems,
+                    applications: applications,
+                    home: capturedHome,
+                    scope: scope,
+                    volumeID: volumeID,
+                    startedAt: startedAt,
+                    metric: metric
+                )
+            }
             try Task.checkCancellation()
             return analysis
         }
         let analysis = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
         try Task.checkCancellation()
         return UsageCapture(snapshot: DiskSnapshot(date: now(), totalSize: capacity.total, availableSize: capacity.free,
-                                                   topItems: Array(items.sorted { $0.size > $1.size }.prefix(20)), analysis: analysis,
-                                                   availableForImportantUsage: capacity.important), items: items)
+                                                   topItems: topItems, analysis: analysis,
+                                                   availableForImportantUsage: capacity.important))
     }
 }

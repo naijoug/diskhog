@@ -267,7 +267,24 @@ struct SpaceInsightsReport: Sendable {
     let culprits: [SpaceCulprit]
     let maxCulpritSize: Int64
     let rootNodes: [DirectoryDeltaNode]
-    let allDirectoryNodes: [DirectoryDeltaNode]
+    let directoryNodeCount: Int
+    let historyDates: [Date]
+    let culpritSeriesByID: [String: [Int64]]
+
+    var allDirectoryNodes: [DirectoryDeltaNode] {
+        var flattened: [DirectoryDeltaNode] = []
+        flattened.reserveCapacity(directoryNodeCount)
+        func collect(_ node: DirectoryDeltaNode) {
+            for child in node.children {
+                collect(child)
+            }
+            flattened.append(node)
+        }
+        for root in rootNodes {
+            collect(root)
+        }
+        return flattened
+    }
 
     func abbreviatedPath(_ path: String) -> String {
         if path == homePath { return "~" }
@@ -376,20 +393,35 @@ struct SpaceInsightsReport: Sendable {
 
     func searchDirectories(_ query: String, filter: ChangeFilter, sort: UsageColumnSort) -> [DirectoryDeltaNode] {
         guard !query.isEmpty else { return [] }
-        var matched = allDirectoryNodes.filter {
-            $0.name.localizedCaseInsensitiveContains(query) ||
-                $0.path.localizedCaseInsensitiveContains(query) ||
-                ($0.ownerName?.localizedCaseInsensitiveContains(query) ?? false)
-        }
-        if baseline != nil {
-            switch filter {
-            case .increased:
-                matched = matched.filter { ($0.totalDelta ?? 0) > 0 }
-            case .decreased:
-                matched = matched.filter { ($0.totalDelta ?? 0) < 0 }
-            case .all, .streak:
-                break
+        var matched: [DirectoryDeltaNode] = []
+        func visit(_ node: DirectoryDeltaNode) {
+            let isMatch = node.name.localizedCaseInsensitiveContains(query) ||
+                node.path.localizedCaseInsensitiveContains(query) ||
+                (node.ownerName?.localizedCaseInsensitiveContains(query) ?? false)
+            if isMatch {
+                let passesFilter: Bool
+                if baseline == nil {
+                    passesFilter = true
+                } else {
+                    switch filter {
+                    case .increased:
+                        passesFilter = (node.totalDelta ?? 0) > 0
+                    case .decreased:
+                        passesFilter = (node.totalDelta ?? 0) < 0
+                    case .all, .streak:
+                        passesFilter = true
+                    }
+                }
+                if passesFilter {
+                    matched.append(node)
+                }
             }
+            for child in node.children {
+                visit(child)
+            }
+        }
+        for root in rootNodes {
+            visit(root)
         }
         return sortedTreeNodes(matched, sort: sort)
     }
@@ -450,6 +482,9 @@ struct SpaceInsightsReport: Sendable {
     }
 
     func historyPoints(for culprit: SpaceCulprit) -> [(Date, Int64)] {
+        if let series = culpritSeriesByID[culprit.id], series.count == historyDates.count {
+            return Array(zip(historyDates, series))
+        }
         let snapshots = comparableSnapshots + [current]
         return snapshots.map { snapshot in
             guard let analysis = snapshot.analysis else { return (snapshot.date, 0) }

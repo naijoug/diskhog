@@ -833,4 +833,173 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertEqual(allBySizeAsc.last?.name, "Static")
     }
 
+    func testCompactDirectoryUsageEntryRoundTripsAndDecodesLegacyVerboseJSON() throws {
+        let path = "/Users/fixture/Library/Caches/go-build"
+        let directoryEntry = UsageEntry(
+            id: "directory:" + path,
+            name: "go-build",
+            kind: .directory,
+            size: 4_096,
+            locations: [.init(path: path, size: 4_096, reason: "目录汇总")]
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let encodedData = try encoder.encode(directoryEntry)
+        let encodedObject = try XCTUnwrap(JSONSerialization.jsonObject(with: encodedData) as? [String: Any])
+        XCTAssertNil(encodedObject["locations"])
+        XCTAssertNil(encodedObject["name"])
+
+        let roundTripped = try JSONDecoder().decode(UsageEntry.self, from: encodedData)
+        XCTAssertEqual(roundTripped, directoryEntry)
+        XCTAssertEqual(roundTripped.name, "go-build")
+        XCTAssertEqual(roundTripped.directoryPath, path)
+        XCTAssertEqual(roundTripped.locations, [.init(path: path, size: 4_096, reason: "目录汇总")])
+
+        let legacyJSON = """
+        {"id":"directory:/Users/fixture/Library/Caches/go-build","kind":"directory","locations":[{"path":"/Users/fixture/Library/Caches/go-build","reason":"目录汇总","size":4096}],"name":"go-build","size":4096}
+        """
+        let decodedLegacy = try JSONDecoder().decode(UsageEntry.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decodedLegacy, directoryEntry)
+        XCTAssertGreaterThan(legacyJSON.utf8.count, encodedData.count)
+    }
+
+    @MainActor
+    func testSummaryHistoryHydratesInsightsStreaksAndReleasesMemoryWhenWindowCloses() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("DiskHogSummaryHistory-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cacheRoot = FileManager.default.temporaryDirectory.appendingPathComponent("DiskHogIndexCache-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: cacheRoot) }
+        let cacheFile = cacheRoot.appendingPathComponent("snapshot-index-v1.json")
+        let storage = try StorageService(appSupportDirectory: directory, indexCacheURL: cacheFile)
+        let userHome = "/Users/fixture"
+        let scope = [userHome]
+        let baseDate = Date()
+
+        func buildSnapshot(dayOffset: Int, cacheSize: Int64) -> DiskSnapshot {
+            let snapshotDate = Calendar.current.date(byAdding: .day, value: dayOffset, to: baseDate)!
+            func makeDir(_ dirPath: String, _ dirSize: Int64) -> UsageEntry {
+                UsageEntry(
+                    id: "directory:" + dirPath,
+                    name: URL(fileURLWithPath: dirPath).lastPathComponent,
+                    kind: .directory,
+                    size: dirSize,
+                    locations: [.init(path: dirPath, size: dirSize, reason: "目录汇总")]
+                )
+            }
+            let entries = [
+                makeDir(userHome, cacheSize),
+                makeDir(userHome + "/Library", cacheSize),
+                makeDir(userHome + "/Library/Caches", cacheSize),
+                makeDir(userHome + "/Library/Caches/go-build", cacheSize),
+                makeDir(userHome + "/Library/Caches/go-build/00/shard", cacheSize)
+            ]
+            return DiskSnapshot(
+                date: snapshotDate,
+                totalSize: 500_000_000_000,
+                availableSize: 200_000_000_000 - cacheSize,
+                topItems: [],
+                source: .automatic,
+                analysis: UsageAnalysis(
+                    version: 1,
+                    volumeID: "disk",
+                    scope: scope,
+                    metric: "allocated-bytes-v3-depth5-same-device",
+                    startedAt: snapshotDate,
+                    entries: entries
+                )
+            )
+        }
+
+        let dayMinus3 = buildSnapshot(dayOffset: -3, cacheSize: 100_000_000)
+        let dayMinus2 = buildSnapshot(dayOffset: -2, cacheSize: 130_000_000)
+        let dayMinus1 = buildSnapshot(dayOffset: -1, cacheSize: 170_000_000)
+        let today = buildSnapshot(dayOffset: 0, cacheSize: 230_000_000)
+        for record in [dayMinus3, dayMinus2, dayMinus1] {
+            try storage.saveSnapshot(record)
+        }
+        let saveResult = try await storage.saveAndPrune(today, olderThan: 90)
+        XCTAssertEqual(saveResult.history.count, 4)
+        XCTAssertTrue(saveResult.history.allSatisfy(\.isSummaryOnly))
+        XCTAssertTrue(saveResult.history.allSatisfy { $0.analysis?.entries.isEmpty == true })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cacheFile.path))
+
+        let restartedStorage = try StorageService(appSupportDirectory: directory, indexCacheURL: cacheFile)
+        let loadedHistory = try await restartedStorage.loadHistory()
+        XCTAssertEqual(loadedHistory.count, 4)
+        XCTAssertTrue(loadedHistory.allSatisfy(\.isSummaryOnly))
+
+        let suiteName = "DiskHogCoordinatorTests." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let coordinator = SpaceInsightsCoordinator(defaults: defaults)
+        coordinator.update(current: loadedHistory.first, history: loadedHistory, storage: restartedStorage)
+        for _ in 0..<100 where coordinator.report == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        let hydratedReport = try XCTUnwrap(coordinator.report)
+        XCTAssertTrue(hydratedReport.current.isSummaryOnly)
+        XCTAssertTrue(hydratedReport.current.analysis?.entries.isEmpty == true)
+        let culprit = try XCTUnwrap(hydratedReport.culprits.first)
+        XCTAssertEqual(culprit.delta, 60_000_000)
+        XCTAssertEqual(culprit.growthStreak, 3)
+        XCTAssertEqual(hydratedReport.historyPoints(for: culprit).map(\.1), [100_000_000, 130_000_000, 170_000_000, 230_000_000])
+        XCTAssertEqual(hydratedReport.directoryNodeCount, 6)
+        XCTAssertEqual(hydratedReport.allDirectoryNodes.count, 6)
+
+        coordinator.setWindowOpen(false)
+        XCTAssertNil(coordinator.report)
+
+        coordinator.setWindowOpen(true, current: loadedHistory.first, history: loadedHistory, storage: restartedStorage)
+        for _ in 0..<100 where coordinator.report == nil {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+        XCTAssertEqual(coordinator.report?.culprits.first?.delta, 60_000_000)
+    }
+
+    @MainActor
+    func testCaptureReleasesRawFileTreeAndPreservesPreferencePlistAttribution() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("DiskHogNoTreeLeak-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let userDir = root.appendingPathComponent("User")
+        let appsDir = root.appendingPathComponent("Applications")
+        let appContents = appsDir.appendingPathComponent("Editor.app/Contents")
+        let prefsDir = userDir.appendingPathComponent("Library/Preferences")
+        let docsDir = userDir.appendingPathComponent("Documents")
+        for folder in [appContents, prefsDir, docsDir] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let infoPlist: [String: Any] = [
+            "CFBundleIdentifier": "com.example.Editor",
+            "CFBundleName": "Editor",
+            "CFBundlePackageType": "APPL"
+        ]
+        let plistData = try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
+        try plistData.write(to: appContents.appendingPathComponent("Info.plist"))
+        try Data(repeating: 3, count: 4096).write(to: prefsDir.appendingPathComponent("com.example.Editor.plist"))
+        try Data(repeating: 5, count: 8192).write(to: docsDir.appendingPathComponent("notes.txt"))
+
+        let scanner = DiskScanService(homeDirectory: userDir, measurement: .logical)
+        let storage = try StorageService(appSupportDirectory: root.appendingPathComponent("History"))
+        let capture = UsageCaptureService(scanner: scanner, home: userDir, roots: [userDir, appsDir])
+        let scheduler = SnapshotScheduler(
+            storageService: storage,
+            scanService: scanner,
+            permissionManager: StorageServiceTests.MockPermissionManager(),
+            captureService: capture
+        )
+        defer { scheduler.stop() }
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+
+        XCTAssertTrue(scheduler.latestItems.isEmpty)
+        XCTAssertEqual(scheduler.history.count, 1)
+        XCTAssertTrue(scheduler.history.first?.isSummaryOnly == true)
+
+        let fullSnapshot = try XCTUnwrap(storage.loadSnapshots().first)
+        let appEntry = try XCTUnwrap(fullSnapshot.analysis?.entries.first { $0.id == "application:com.example.Editor" })
+        XCTAssertTrue(appEntry.locations.contains { $0.path.hasSuffix("com.example.Editor.plist") })
+        let docsEntry = try XCTUnwrap(fullSnapshot.analysis?.entries.first { $0.id.hasSuffix("/Documents") })
+        XCTAssertEqual(docsEntry.size, 8192)
+    }
+
 }

@@ -158,7 +158,7 @@ struct GrowthDirectoryBrowser: View {
                             }
                         }
 
-                        Text(search.isEmpty ? "共 \(report.allDirectoryNodes.count) 个目录" : "匹配 \(searchMatches.count) 个目录")
+                        Text(search.isEmpty ? "共 \(report.directoryNodeCount) 个目录" : "匹配 \(searchMatches.count) 个目录")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()

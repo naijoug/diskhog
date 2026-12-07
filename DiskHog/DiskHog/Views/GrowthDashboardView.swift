@@ -10,24 +10,36 @@ private final class WeakWindowRef {
 private struct CapacityWindowObserver: NSViewRepresentable {
     let capacity: VolumeCapacityMonitor
     var onResolveWindow: ((NSWindow?) -> Void)? = nil
+    var onWindowOpenChange: ((Bool) -> Void)? = nil
 
     func makeNSView(context: Context) -> ObserverView {
-        ObserverView(capacity: capacity, onResolveWindow: onResolveWindow)
+        ObserverView(
+            capacity: capacity,
+            onResolveWindow: onResolveWindow,
+            onWindowOpenChange: onWindowOpenChange
+        )
     }
 
     func updateNSView(_ nsView: ObserverView, context: Context) {
         nsView.onResolveWindow = onResolveWindow
+        nsView.onWindowOpenChange = onWindowOpenChange
     }
 
     final class ObserverView: NSView {
         let capacity: VolumeCapacityMonitor
         var onResolveWindow: ((NSWindow?) -> Void)?
+        var onWindowOpenChange: ((Bool) -> Void)?
         private var observers = Set<AnyCancellable>()
         private var polling: AnyCancellable?
 
-        init(capacity: VolumeCapacityMonitor, onResolveWindow: ((NSWindow?) -> Void)?) {
+        init(
+            capacity: VolumeCapacityMonitor,
+            onResolveWindow: ((NSWindow?) -> Void)?,
+            onWindowOpenChange: ((Bool) -> Void)?
+        ) {
             self.capacity = capacity
             self.onResolveWindow = onResolveWindow
+            self.onWindowOpenChange = onWindowOpenChange
             super.init(frame: .zero)
         }
 
@@ -38,13 +50,25 @@ private struct CapacityWindowObserver: NSViewRepresentable {
             onResolveWindow?(window)
             observers.removeAll()
             polling = nil
-            guard let window else { return }
+            guard let window else {
+                onWindowOpenChange?(false)
+                return
+            }
             let center = NotificationCenter.default
             center.publisher(for: NSWindow.didChangeOcclusionStateNotification, object: window)
                 .sink { [weak self] _ in self?.updateVisibility() }
                 .store(in: &observers)
             center.publisher(for: NSWindow.didBecomeKeyNotification, object: window)
-                .sink { [weak self] _ in self?.capacity.refresh() }
+                .sink { [weak self] _ in
+                    self?.onWindowOpenChange?(true)
+                    self?.capacity.refresh()
+                }
+                .store(in: &observers)
+            center.publisher(for: NSWindow.willCloseNotification, object: window)
+                .sink { [weak self] _ in
+                    self?.polling = nil
+                    self?.onWindowOpenChange?(false)
+                }
                 .store(in: &observers)
             NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)
                 .receive(on: RunLoop.main)
@@ -60,6 +84,7 @@ private struct CapacityWindowObserver: NSViewRepresentable {
                 polling = nil
                 return
             }
+            onWindowOpenChange?(true)
             guard polling == nil else { return }
             capacity.refresh()
             polling = Timer.publish(every: 30, tolerance: 2, on: .main, in: .common).autoconnect()
@@ -82,7 +107,11 @@ struct GrowthWorkspace: View {
     }
 
     private func syncInsights() {
-        insights.update(current: recording.latestSnapshot, history: recording.history)
+        insights.update(
+            current: recording.latestSnapshot,
+            history: recording.history,
+            storage: recording.snapshotStorage
+        )
     }
 
     var body: some View {
@@ -258,9 +287,24 @@ struct GrowthWorkspace: View {
             .padding(.vertical, 10)
             .background(Color(nsColor: .windowBackgroundColor))
         }
-        .background(CapacityWindowObserver(capacity: capacity))
+        .background(
+            CapacityWindowObserver(capacity: capacity) { _ in
+            } onWindowOpenChange: { isOpen in
+                insights.setWindowOpen(
+                    isOpen,
+                    current: recording.latestSnapshot,
+                    history: recording.history,
+                    storage: recording.snapshotStorage
+                )
+            }
+        )
         .onAppear {
-            syncInsights()
+            insights.setWindowOpen(
+                true,
+                current: recording.latestSnapshot,
+                history: recording.history,
+                storage: recording.snapshotStorage
+            )
         }
         .onChange(of: recording.isScanning) { scanning in
             if !scanning { capacity.refresh() }

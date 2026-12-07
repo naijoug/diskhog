@@ -54,4 +54,14 @@ struct DiskSnapshot: Identifiable, Codable {
             return summary
         }
     }
+
+    var isSummaryOnly: Bool {
+        analysis?.isSummaryOnly == true
+    }
+
+    func summarized() -> DiskSnapshot {
+        var copy = self
+        copy.analysis = analysis?.summarized()
+        return copy
+    }
 }
