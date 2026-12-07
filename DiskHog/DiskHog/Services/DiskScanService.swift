@@ -23,6 +23,14 @@ protocol DiskScanning: AnyObject {
         hotspotMinSize: Int64,
         useCache: Bool
     ) async throws -> DiskScanReport
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        includeFiles: Bool,
+        useCache: Bool
+    ) async throws -> DiskScanReport
     func clearCache()
     func clearCache(for url: URL)
     func getTopLevelItems() -> [URL]
@@ -48,6 +56,23 @@ extension DiskScanning {
         useCache: Bool
     ) async throws -> DiskScanReport {
         try await scanDirectoryWithReport(at: url, maxDepth: maxDepth, useCache: useCache)
+    }
+
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        includeFiles: Bool,
+        useCache: Bool
+    ) async throws -> DiskScanReport {
+        try await scanDirectoryWithReport(
+            at: url,
+            maxDepth: maxDepth,
+            hotspotMaxDepth: hotspotMaxDepth,
+            hotspotMinSize: hotspotMinSize,
+            useCache: useCache
+        )
     }
 
     func getTopLevelItems() -> [URL] {
@@ -158,11 +183,32 @@ class DiskScanService: ObservableObject, DiskScanning {
         hotspotMinSize: Int64,
         useCache: Bool
     ) async throws -> DiskScanReport {
+        try await scanDirectoryWithReport(
+            at: url,
+            maxDepth: maxDepth,
+            hotspotMaxDepth: hotspotMaxDepth,
+            hotspotMinSize: hotspotMinSize,
+            includeFiles: true,
+            useCache: useCache
+        )
+    }
+
+    func scanDirectoryWithReport(
+        at url: URL,
+        maxDepth: Int,
+        hotspotMaxDepth: Int?,
+        hotspotMinSize: Int64,
+        includeFiles: Bool,
+        useCache: Bool
+    ) async throws -> DiskScanReport {
         try Task.checkCancellation()
         Logger.shared.info("开始扫描目录: \(url.path)")
 
-        // 检查缓存（启用深层热点扩展时跳过普通缓存）
-        if useCache, hotspotMaxDepth == nil, let cachedResult = scanCache[url],
+        if !scanCache.isEmpty {
+            scanCache = scanCache.filter { $0.value.isValid(validityDuration: cacheValidityDuration) }
+        }
+
+        if useCache, includeFiles, hotspotMaxDepth == nil, let cachedResult = scanCache[url],
            cachedResult.maxDepth == maxDepth,
            cachedResult.isValid(validityDuration: cacheValidityDuration) {
             Logger.shared.info("使用缓存结果: \(url.path)")
@@ -184,6 +230,7 @@ class DiskScanService: ObservableObject, DiskScanning {
                 maxDepth: maxDepth,
                 hotspotMaxDepth: hotspotMaxDepth,
                 hotspotMinSize: hotspotMinSize,
+                includeFiles: includeFiles,
                 measurement: measurement,
                 ignoreVanishedFiles: ignoreVanishedFiles,
                 hasFullDiskAccessProvider: hasFullDiskAccessProvider,
@@ -193,7 +240,7 @@ class DiskScanService: ObservableObject, DiskScanning {
             try Task.checkCancellation()
 
             // 权限恢复后必须重新扫描，不能复用不完整的结果。
-            if hotspotMaxDepth == nil {
+            if hotspotMaxDepth == nil && includeFiles {
                 if result.isComplete {
                     scanCache[url] = CachedScanResult(report: result, timestamp: Date(), maxDepth: maxDepth)
                 } else {
@@ -233,6 +280,7 @@ class DiskScanService: ObservableObject, DiskScanning {
         maxDepth: Int,
         hotspotMaxDepth: Int?,
         hotspotMinSize: Int64,
+        includeFiles: Bool,
         measurement: DiskSizeMeasurement,
         ignoreVanishedFiles: Bool,
         hasFullDiskAccessProvider: @escaping @Sendable () -> Bool,
@@ -251,6 +299,7 @@ class DiskScanService: ObservableObject, DiskScanning {
                 maxDepth: maxDepth,
                 hotspotMaxDepth: hotspotMaxDepth,
                 hotspotMinSize: hotspotMinSize,
+                includeFiles: includeFiles,
                 measurement: measurement,
                 ignoreVanishedFiles: ignoreVanishedFiles,
                 hasFullDiskAccess: hasFullDiskAccess,
@@ -275,6 +324,7 @@ class DiskScanService: ObservableObject, DiskScanning {
         maxDepth: Int,
         hotspotMaxDepth: Int?,
         hotspotMinSize: Int64,
+        includeFiles: Bool,
         measurement: DiskSizeMeasurement,
         ignoreVanishedFiles: Bool,
         hasFullDiskAccess: Bool,
@@ -311,49 +361,54 @@ class DiskScanService: ObservableObject, DiskScanning {
             do {
                 let contents = try fileManager.contentsOfDirectory(
                     at: url,
-                    includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey],
+                    includingPropertiesForKeys: nil,
                     options: []
                 )
 
                 var childItems: [DiskItem] = []
+                let parentFolderName = url.lastPathComponent
+                let retainsFileChild = includeFiles || parentFolderName == "Preferences" || parentFolderName == "Logs"
 
                 for itemURL in contents {
-                    try Task.checkCancellation()
+                    try autoreleasepool {
+                        try Task.checkCancellation()
 
-                    do {
-                        // A mounted filesystem is outside this root's scope, not a coverage failure.
-                        guard try deviceIdentifier(itemURL) == rootDevice else { continue }
-                        let childItem = try scanDirectoryRecursive(
-                            at: itemURL,
-                            currentDepth: currentDepth + 1,
-                            maxDepth: maxDepth,
-                            hotspotMaxDepth: hotspotMaxDepth,
-                            hotspotMinSize: hotspotMinSize,
-                            measurement: measurement,
-                            ignoreVanishedFiles: ignoreVanishedFiles,
-                            hasFullDiskAccess: hasFullDiskAccess,
-                            fileManager: fileManager,
-                            rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
-                            skippedPaths: &skippedPaths
-                        )
-                        totalSize += childItem.size
-                        if currentDepth < maxDepth || (childItem.isDirectory && childItem.size >= hotspotMinSize) {
-                            childItems.append(childItem)
+                        do {
+                            guard try deviceIdentifier(itemURL) == rootDevice else { return }
+                            let childItem = try scanDirectoryRecursive(
+                                at: itemURL,
+                                currentDepth: currentDepth + 1,
+                                maxDepth: maxDepth,
+                                hotspotMaxDepth: hotspotMaxDepth,
+                                hotspotMinSize: hotspotMinSize,
+                                includeFiles: includeFiles,
+                                measurement: measurement,
+                                ignoreVanishedFiles: ignoreVanishedFiles,
+                                hasFullDiskAccess: hasFullDiskAccess,
+                                fileManager: fileManager,
+                                rootDevice: rootDevice, deviceIdentifier: deviceIdentifier,
+                                skippedPaths: &skippedPaths
+                            )
+                            totalSize += childItem.size
+                            if (childItem.isDirectory || retainsFileChild) &&
+                                (currentDepth < maxDepth || (childItem.isDirectory && childItem.size >= hotspotMinSize)) {
+                                childItems.append(childItem)
+                            }
+                        } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
+                                Logger.shared.debug("忽略扫描期间已消失的项目: \(itemURL.path)")
+                                return
+                            }
+                            if Self.isExpectedUnreadablePath(itemURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
+                                Logger.shared.debug("忽略非当前用户或系统受保护目录: \(itemURL.path)")
+                                return
+                            }
+                            Logger.shared.warning("跳过无法访问的项目: \(itemURL.path) - \(error.localizedDescription)")
+                            skippedPaths.append(itemURL.path)
+                            return
                         }
-                    } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
-                            Logger.shared.debug("忽略扫描期间已消失的项目: \(itemURL.path)")
-                            continue
-                        }
-                        if Self.isExpectedUnreadablePath(itemURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
-                            Logger.shared.debug("忽略非当前用户或系统受保护目录: \(itemURL.path)")
-                            continue
-                        }
-                        Logger.shared.warning("跳过无法访问的项目: \(itemURL.path) - \(error.localizedDescription)")
-                        skippedPaths.append(itemURL.path)
-                        continue
                     }
                 }
 
@@ -442,7 +497,7 @@ class DiskScanService: ObservableObject, DiskScanning {
 
         guard let enumerator = fileManager.enumerator(
             at: url,
-            includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey],
+            includingPropertiesForKeys: measurement == .allocated ? nil : [.fileSizeKey, .isDirectoryKey],
             options: [],
             errorHandler: { failedURL, error in
                 if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
@@ -459,32 +514,41 @@ class DiskScanService: ObservableObject, DiskScanning {
             throw DiskHogError.permissionDenied(path: url.path)
         }
 
-        for case let fileURL as URL in enumerator {
-            try Task.checkCancellation()
+        var reachedEnd = false
+        while !reachedEnd {
+            try autoreleasepool {
+                for _ in 0..<256 {
+                    guard let nextObject = enumerator.nextObject() else {
+                        reachedEnd = true
+                        return
+                    }
+                    guard let fileURL = nextObject as? URL else { continue }
+                    try Task.checkCancellation()
 
-            do {
-                guard try deviceIdentifier(fileURL) == rootDevice else {
-                    enumerator.skipDescendants()
-                    continue
-                }
-                if measurement == .allocated {
-                    totalSize += try allocatedFileSize(at: fileURL)
-                } else {
-                    let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
-                    if let isDirectory = resourceValues.isDirectory, !isDirectory {
-                        totalSize += Int64(resourceValues.fileSize ?? 0)
+                    do {
+                        guard try deviceIdentifier(fileURL) == rootDevice else {
+                            enumerator.skipDescendants()
+                            continue
+                        }
+                        if measurement == .allocated {
+                            totalSize += try allocatedFileSize(at: fileURL)
+                        } else {
+                            let resourceValues = try fileURL.resourceValues(forKeys: [.fileSizeKey, .isDirectoryKey])
+                            if let isDirectory = resourceValues.isDirectory, !isDirectory {
+                                totalSize += Int64(resourceValues.fileSize ?? 0)
+                            }
+                        }
+                    } catch {
+                        if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
+                            continue
+                        }
+                        if !Self.isExpectedUnreadablePath(fileURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
+                            Logger.shared.debug("跳过文件: \(fileURL.path) - \(error.localizedDescription)")
+                            skippedPaths.append(fileURL.path)
+                        }
+                        continue
                     }
                 }
-            } catch {
-                // 跳过无法访问的文件
-                if ignoreVanishedFiles && Self.isNoSuchFileError(error) {
-                    continue
-                }
-                if !Self.isExpectedUnreadablePath(fileURL.path, error: error, hasFullDiskAccess: hasFullDiskAccess) {
-                    Logger.shared.debug("跳过文件: \(fileURL.path) - \(error.localizedDescription)")
-                    skippedPaths.append(fileURL.path)
-                }
-                continue
             }
         }
 

@@ -42,7 +42,7 @@ struct DiskItem: Identifiable, Codable {
     ) {
         self.id = id
         self.name = name
-        self.path = path
+        self.path = URL(fileURLWithPath: path.path, isDirectory: path.hasDirectoryPath)
         self.size = size
         self.isDirectory = isDirectory
         self.children = children

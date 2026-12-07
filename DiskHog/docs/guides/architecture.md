@@ -183,6 +183,6 @@ The former disk-usage and statistics screens below are retained for legacy previ
 
 ### Background history I/O and filesystem boundaries
 
-Production `SnapshotScheduler` awaits `SnapshotStoring.loadHistory` and `saveAndPrune`. `StorageService` runs these operations off the main actor, serializes access with its synchronous legacy methods, and reuses one decoded history set for save, retention and UI publication. Refreshes cannot replace newer saved history.
+Production `SnapshotScheduler` awaits `SnapshotStoring.loadHistory` and `saveAndPrune`, holding only lightweight snapshot headers (without full `UsageEntry` arrays or raw `DiskItem` scan trees) while idle in the menu bar. `StorageService` runs these operations off the main actor with per-file `autoreleasepool` draining, serializes access with its synchronous legacy methods, maintains a derived header/shallow-entry cache under the user Caches directory for the default store, and hydrates full snapshot entries on demand when `SpaceInsightsCoordinator` computes an open analysis window (releasing the report cache when the window closes). Refreshes cannot replace newer saved history.
 
 `DiskScanService` prunes descendants on a different filesystem device in both recursive and deep enumeration paths. Such mounts are outside scope rather than scan failures. New captures use a `v3-depth5-same-device` measurement signature so historical captures that could include nested volumes are not interpreted as comparable growth.

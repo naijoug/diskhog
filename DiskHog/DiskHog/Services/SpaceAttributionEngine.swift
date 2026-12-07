@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 enum SpaceAttributionEngine {
     static func discoveredSystemApplications() -> [InstalledApplication] {
@@ -27,14 +28,15 @@ enum SpaceAttributionEngine {
         baseline: DiskSnapshot?,
         window: ComparisonWindow,
         comparableSnapshots: [DiskSnapshot],
+        shallowHistorySizes: [UUID: [String: Int64]] = [:],
         installedApplications: [InstalledApplication]? = nil
     ) -> SpaceInsightsReport {
         guard let analysis = current.analysis else {
             return SpaceInsightsReport(
-                current: current,
-                baseline: baseline,
+                current: current.summarized(),
+                baseline: baseline?.summarized(),
                 window: window,
-                comparableSnapshots: comparableSnapshots,
+                comparableSnapshots: comparableSnapshots.map { $0.summarized() },
                 homePath: normalizePath(FileManager.default.homeDirectoryForCurrentUser.path),
                 scannedCurrentTotal: 0,
                 scannedPreviousTotal: nil,
@@ -42,7 +44,9 @@ enum SpaceAttributionEngine {
                 culprits: [],
                 maxCulpritSize: 1,
                 rootNodes: [],
-                allDirectoryNodes: []
+                directoryNodeCount: 0,
+                historyDates: [],
+                culpritSeriesByID: [:]
             )
         }
 
@@ -59,7 +63,8 @@ enum SpaceAttributionEngine {
         for entry in analysis.entries {
             switch entry.kind {
             case .directory:
-                let path = normalizePath(String(entry.id.dropFirst("directory:".count)))
+                let rawPath = entry.directoryPath ?? String(entry.id.dropFirst("directory:".count))
+                let path = normalizePath(rawPath)
                 currentDirSizes[path] = entry.size
             case .application:
                 snapshotAppEntries.append(entry)
@@ -79,7 +84,8 @@ enum SpaceAttributionEngine {
             for entry in prevAnalysis.entries {
                 switch entry.kind {
                 case .directory:
-                    let path = normalizePath(String(entry.id.dropFirst("directory:".count)))
+                    let rawPath = entry.directoryPath ?? String(entry.id.dropFirst("directory:".count))
+                    let path = normalizePath(rawPath)
                     prevDirSizes[path] = entry.size
                 case .application:
                     let bundleID = String(entry.id.dropFirst("application:".count))
@@ -317,22 +323,38 @@ enum SpaceAttributionEngine {
 
         // 3. Build SpaceCulprit list & compute multi-day growth streaks.
         let streakSnapshots = Array(comparableSnapshots.suffix(6)) + [current]
+        let fullHistorySnapshots = comparableSnapshots + [current]
+        let historyDates = fullHistorySnapshots.map(\.date)
         let streakThreshold: Int64 = 5 * 1024 * 1024
+
+        func entrySize(in snapshot: DiskSnapshot, forID entryID: String) -> Int64 {
+            if snapshot.isSummaryOnly {
+                return shallowHistorySizes[snapshot.id]?[entryID] ?? 0
+            }
+            return snapshot.analysis?.entrySize(forID: entryID) ?? 0
+        }
+
+        func culpritSize(in snapshot: DiskSnapshot, culpritID: String, locations: [SpaceCulpritLocation]) -> Int64? {
+            guard snapshot.analysis != nil else { return nil }
+            var total: Int64 = 0
+            for location in locations {
+                total += entrySize(in: snapshot, forID: "directory:" + location.path)
+            }
+            if total == 0 {
+                total = entrySize(in: snapshot, forID: culpritID)
+            }
+            return total
+        }
 
         func computeStreak(culpritID: String, locations: [SpaceCulpritLocation]) -> Int {
             guard streakSnapshots.count >= 2 else { return 0 }
             var sizes: [Int64] = []
             sizes.reserveCapacity(streakSnapshots.count)
             for snap in streakSnapshots {
-                guard let a = snap.analysis else { return 0 }
-                var sum: Int64 = 0
-                for loc in locations {
-                    sum += a.entrySize(forID: "directory:" + loc.path)
+                guard let measured = culpritSize(in: snap, culpritID: culpritID, locations: locations) else {
+                    return 0
                 }
-                if sum == 0 {
-                    sum = a.entrySize(forID: culpritID)
-                }
-                sizes.append(sum)
+                sizes.append(measured)
             }
             var streak = 0
             for idx in stride(from: sizes.count - 1, through: 1, by: -1) {
@@ -349,6 +371,8 @@ enum SpaceAttributionEngine {
         culprits.reserveCapacity(accumulators.count)
         var categorySizeMap: [SpaceCategory: Int64] = [:]
         var categoryPrevMap: [SpaceCategory: Int64] = [:]
+        var culpritSeriesByID: [String: [Int64]] = [:]
+        culpritSeriesByID.reserveCapacity(accumulators.count)
 
         for (id, acc) in accumulators {
             let sortedLocations = acc.locations.sorted { lhs, rhs in
@@ -367,6 +391,12 @@ enum SpaceAttributionEngine {
             }()
 
             let streak = computeStreak(culpritID: id, locations: sortedLocations)
+            var series: [Int64] = []
+            series.reserveCapacity(fullHistorySnapshots.count)
+            for snapshot in fullHistorySnapshots {
+                series.append(culpritSize(in: snapshot, culpritID: id, locations: sortedLocations) ?? 0)
+            }
+            culpritSeriesByID[id] = series
             let culprit = SpaceCulprit(
                 id: id,
                 name: acc.name,
@@ -395,8 +425,7 @@ enum SpaceAttributionEngine {
         }
 
         // 4. Build hierarchical DirectoryDeltaNode tree.
-        var allNodes: [DirectoryDeltaNode] = []
-        allNodes.reserveCapacity(allPaths.count)
+        var directoryNodeCount = 0
 
         func buildTree(_ path: String, depth: Int) -> DirectoryDeltaNode {
             let childPaths = childrenByParent[path] ?? []
@@ -431,7 +460,7 @@ enum SpaceAttributionEngine {
                 ownerCategory: owner?.1,
                 children: childNodes
             )
-            allNodes.append(node)
+            directoryNodeCount += 1
             return node
         }
 
@@ -441,10 +470,10 @@ enum SpaceAttributionEngine {
         let maxCulpritSize = max(1, culprits.map(\.currentSize).max() ?? 1)
 
         return SpaceInsightsReport(
-            current: current,
-            baseline: baseline,
+            current: current.summarized(),
+            baseline: baseline?.summarized(),
             window: window,
-            comparableSnapshots: comparableSnapshots,
+            comparableSnapshots: comparableSnapshots.map { $0.summarized() },
             homePath: homePath,
             scannedCurrentTotal: scannedCurrentTotal,
             scannedPreviousTotal: scannedPreviousTotal,
@@ -452,7 +481,9 @@ enum SpaceAttributionEngine {
             culprits: culprits,
             maxCulpritSize: maxCulpritSize,
             rootNodes: rootNodes,
-            allDirectoryNodes: allNodes
+            directoryNodeCount: directoryNodeCount,
+            historyDates: historyDates,
+            culpritSeriesByID: culpritSeriesByID
         )
     }
 
@@ -534,15 +565,53 @@ final class SpaceInsightsCoordinator: ObservableObject {
     @Published private(set) var isComputing = false
 
     private let defaults: UserDefaults?
+    private let maxCacheEntries = 2
     private var cache: [CacheKey: SpaceInsightsReport] = [:]
+    private var cacheOrder: [CacheKey] = []
     private var computeTask: Task<Void, Never>?
+    private var isWindowOpen = true
 
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
         self.window = ComparisonWindow(storageKey: defaults?.string(forKey: "preferredComparisonWindow"))
     }
 
-    func update(current: DiskSnapshot?, history: [DiskSnapshot]) {
+    func setWindowOpen(
+        _ isOpen: Bool,
+        current: DiskSnapshot? = nil,
+        history: [DiskSnapshot] = [],
+        storage: (any SnapshotStoring)? = nil
+    ) {
+        if !isOpen {
+            isWindowOpen = false
+            computeTask?.cancel()
+            computeTask = nil
+            isComputing = false
+            cache.removeAll(keepingCapacity: false)
+            cacheOrder.removeAll(keepingCapacity: false)
+            report = nil
+            Darwin.malloc_zone_pressure_relief(nil, 0)
+            return
+        }
+        let wasClosed = !isWindowOpen
+        isWindowOpen = true
+        if wasClosed || report == nil {
+            update(current: current, history: history, storage: storage)
+        }
+    }
+
+    private func insertCache(_ built: SpaceInsightsReport, for key: CacheKey) {
+        cache[key] = built
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+        while cacheOrder.count > maxCacheEntries {
+            let evicted = cacheOrder.removeFirst()
+            cache.removeValue(forKey: evicted)
+        }
+    }
+
+    func update(current: DiskSnapshot?, history: [DiskSnapshot], storage: (any SnapshotStoring)? = nil) {
+        guard isWindowOpen else { return }
         guard let current else {
             computeTask?.cancel()
             isComputing = false
@@ -563,8 +632,11 @@ final class SpaceInsightsCoordinator: ObservableObject {
             return
         }
 
-        // Compute small/sample snapshots synchronously so UI tests and previews render on frame 1.
-        if (current.analysis?.entries.count ?? 0) < 2_500 {
+        let requiresHydration = current.isSummaryOnly ||
+            (baseline?.isSummaryOnly == true) ||
+            comparable.contains(where: \.isSummaryOnly)
+
+        if !requiresHydration && (current.analysis?.entries.count ?? 0) < 2_500 {
             computeTask?.cancel()
             isComputing = false
             let built = SpaceAttributionEngine.makeReport(
@@ -573,7 +645,7 @@ final class SpaceInsightsCoordinator: ObservableObject {
                 window: window,
                 comparableSnapshots: comparable
             )
-            cache[key] = built
+            insertCache(built, for: key)
             report = built
             return
         }
@@ -583,15 +655,43 @@ final class SpaceInsightsCoordinator: ObservableObject {
         let activeWindow = window
         computeTask = Task {
             let built = await Task.detached(priority: .userInitiated) {
-                SpaceAttributionEngine.makeReport(
-                    current: current,
-                    baseline: baseline,
-                    window: activeWindow,
-                    comparableSnapshots: comparable
-                )
+                let hydratedCurrent: DiskSnapshot
+                if current.isSummaryOnly, let storage, let loaded = try? await storage.loadSnapshot(id: current.id) {
+                    hydratedCurrent = loaded
+                } else {
+                    hydratedCurrent = current
+                }
+                let hydratedBaseline: DiskSnapshot?
+                if let baseline {
+                    if baseline.isSummaryOnly, let storage, let loaded = try? await storage.loadSnapshot(id: baseline.id) {
+                        hydratedBaseline = loaded
+                    } else {
+                        hydratedBaseline = baseline
+                    }
+                } else {
+                    hydratedBaseline = nil
+                }
+                let summaryComparableIDs = Set(comparable.filter(\.isSummaryOnly).map(\.id))
+                let shallowSizes: [UUID: [String: Int64]]
+                if !summaryComparableIDs.isEmpty, let storage {
+                    shallowSizes = (try? await storage.loadShallowEntrySizes(snapshotIDs: summaryComparableIDs)) ?? [:]
+                } else {
+                    shallowSizes = [:]
+                }
+                let computed = autoreleasepool {
+                    SpaceAttributionEngine.makeReport(
+                        current: hydratedCurrent,
+                        baseline: hydratedBaseline,
+                        window: activeWindow,
+                        comparableSnapshots: comparable,
+                        shallowHistorySizes: shallowSizes
+                    )
+                }
+                Darwin.malloc_zone_pressure_relief(nil, 0)
+                return computed
             }.value
-            guard !Task.isCancelled else { return }
-            cache[key] = built
+            guard !Task.isCancelled, self.isWindowOpen else { return }
+            self.insertCache(built, for: key)
             report = built
             isComputing = false
         }
