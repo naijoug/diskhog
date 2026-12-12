@@ -846,6 +846,132 @@ final class GrowthAnalysisTests: XCTestCase {
                                                     metric: metric, startedAt: date, entries: entries))
     }
 
+    @MainActor
+    func testPinnedManualComparisonSurvivesReplacementAndKeepsDailyHistorySeparate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let storage = try StorageService(appSupportDirectory: directory)
+        let start = Calendar.current.startOfDay(for: Date()).addingTimeInterval(12 * 3600)
+        let yesterday = growthSnapshot(start.addingTimeInterval(-86_400), ["Build": 10])
+        let today = growthSnapshot(start.addingTimeInterval(-600), ["Build": 20])
+        var before = growthSnapshot(start, ["Build": 100, "Removed": 40])
+        before.source = .manual
+        for snapshot in [yesterday, today, before] { try storage.saveSnapshot(snapshot) }
+        let coordinator = SpaceInsightsCoordinator(defaults: nil)
+        coordinator.window = .days7
+        func refresh() async throws -> SpaceInsightsReport {
+            let history = try await storage.loadHistory()
+            coordinator.update(current: history.first, history: history, storage: storage)
+            for _ in 0..<300 where coordinator.isComputing { try await Task.sleep(nanoseconds: 10_000_000) }
+            XCTAssertFalse(coordinator.isComputing)
+            return try XCTUnwrap(coordinator.report)
+        }
+        let initial = try await refresh()
+        XCTAssertEqual(initial.baseline?.id, yesterday.id)
+        await coordinator.pinCurrent(storage: storage)
+        XCTAssertEqual(coordinator.window, .pinned)
+        let waiting = try await refresh()
+        XCTAssertNil(waiting.baseline)
+        XCTAssertNil(waiting.scannedNetDelta)
+
+        var after = growthSnapshot(start.addingTimeInterval(600), ["Build": 250, "Added": 20])
+        after.source = .manual
+        try storage.saveSnapshot(after)
+        let report = try await refresh()
+        XCTAssertEqual(report.baseline?.id, before.id)
+        XCTAssertEqual(report.comparableSnapshots.map(\.id), [yesterday.id])
+        XCTAssertEqual(report.scannedNetDelta, 130)
+        let build = try XCTUnwrap(report.culprits.first { $0.name == "Build" })
+        XCTAssertEqual(build.delta, 150)
+        XCTAssertEqual(report.historyPoints(for: build).map(\.1), [100, 250])
+        XCTAssertNil(report.dailyChange(for: build))
+        XCTAssertEqual(report.allDirectoryNodes.first { $0.name == "Added" }?.totalDelta, 20)
+        XCTAssertEqual(report.allDirectoryNodes.first { $0.name == "Removed" }?.totalDelta, -40)
+        let csv = String(decoding: GrowthCSV.data(report: report, rows: [build], timeZone: .gmt), as: UTF8.self)
+        XCTAssertTrue(csv.contains(",250,100,150,"))
+        XCTAssertTrue(csv.contains(ISO8601DateFormatter().string(from: before.date)))
+        XCTAssertEqual(try storage.loadSnapshots().map(\.id), [after.id, today.id, yesterday.id])
+
+        coordinator.window = .days7
+        let normal = try await refresh()
+        XCTAssertEqual(normal.baseline?.id, yesterday.id)
+        coordinator.window = .pinned
+        let resumed = try await refresh()
+        XCTAssertEqual(resumed.baseline?.id, before.id)
+        coordinator.clearPin()
+        XCTAssertNil(coordinator.pinnedSnapshot)
+        XCTAssertEqual(coordinator.window, .days7)
+        let restored = try await refresh()
+        XCTAssertEqual(restored.baseline?.id, yesterday.id)
+    }
+
+    func testPinNeverFallsBackToAnotherDayForIncompatibleOrOutOfOrderRecords() {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        let current = growthSnapshot(date, ["Build": 50])
+        let earlier = date.addingTimeInterval(-60)
+        let automatic = growthSnapshot(date.addingTimeInterval(-86_400), ["Build": 5])
+        let history = [automatic, current]
+        let valid = growthSnapshot(earlier, ["Build": 20])
+        XCTAssertEqual(ComparisonWindow.resolveBaseline(for: current, window: .pinned,
+                                                        history: history, pinned: valid)?.id, valid.id)
+        let otherVolume = DiskSnapshot(date: earlier, totalSize: 100, availableSize: 50, topItems: [],
+            analysis: UsageAnalysis(version: 1, volumeID: "external", scope: [home.path], metric: "allocated",
+                                    startedAt: earlier, entries: []))
+        let invalid: [DiskSnapshot?] = [nil, current, valid.summarized(), otherVolume,
+            growthSnapshot(earlier, ["Build": 10], metric: "logical"),
+            growthSnapshot(earlier, ["Build": 10], scope: [home.path, "/Applications"]),
+            growthSnapshot(date, ["Build": 10]), growthSnapshot(date.addingTimeInterval(10), ["Build": 10])]
+        for pinned in invalid {
+            XCTAssertNil(ComparisonWindow.resolveBaseline(for: current, window: .pinned,
+                                                          history: history, pinned: pinned))
+        }
+    }
+
+    @MainActor
+    func testPinRequiresReadableDetailsAndIsReleasedOnWindowClose() async throws {
+        let storage = InMemoryStorageService()
+        let coordinator = SpaceInsightsCoordinator(defaults: nil)
+        let current = growthSnapshot(Date(), ["Build": 5])
+        coordinator.update(current: current, history: [current], storage: storage)
+        await coordinator.pinCurrent(storage: storage)
+        XCTAssertNotNil(coordinator.comparisonError)
+        XCTAssertNil(coordinator.pinnedSnapshot)
+        try storage.saveSnapshot(current)
+        await coordinator.pinCurrent(storage: storage)
+        XCTAssertNil(coordinator.comparisonError)
+        XCTAssertEqual(coordinator.pinnedSnapshot?.id, current.id)
+        coordinator.update(current: current, history: [current], storage: storage)
+        XCTAssertEqual(coordinator.report?.window, .pinned)
+        coordinator.setWindowOpen(false)
+        XCTAssertNil(coordinator.pinnedSnapshot)
+        XCTAssertNil(coordinator.report)
+        coordinator.setWindowOpen(true, current: current, history: [current], storage: storage)
+        XCTAssertEqual(coordinator.report?.window, .previousRecord)
+    }
+
+    @MainActor
+    func testMissingCurrentDetailDoesNotReportAllPinnedFilesAsRemoved() async throws {
+        let storage = InMemoryStorageService()
+        let coordinator = SpaceInsightsCoordinator(defaults: nil)
+        let before = growthSnapshot(Date().addingTimeInterval(-60), ["Build": 50])
+        try storage.saveSnapshot(before)
+        coordinator.update(current: before, history: [before], storage: storage)
+        await coordinator.pinCurrent(storage: storage)
+        var after = growthSnapshot(Date(), ["Build": 80])
+        after.source = .manual
+        let summary = after.summarized()
+        coordinator.update(current: summary, history: [summary, before], storage: storage)
+        for _ in 0..<300 where coordinator.isComputing { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNil(coordinator.report)
+        XCTAssertNotNil(coordinator.comparisonError)
+        XCTAssertEqual(coordinator.pinnedSnapshot?.id, before.id)
+        try storage.saveSnapshot(after)
+        coordinator.update(current: summary, history: [summary, before], storage: storage)
+        for _ in 0..<300 where coordinator.isComputing { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertNil(coordinator.comparisonError)
+        XCTAssertEqual(coordinator.report?.scannedNetDelta, 30)
+    }
+
     func testGrowthRateAndDailyChangeFollowSelectedAggregateBaseline() throws {
         let date = Date(timeIntervalSince1970: 1_760_000_000)
         let cache = "Library/Caches/" + app.bundleID

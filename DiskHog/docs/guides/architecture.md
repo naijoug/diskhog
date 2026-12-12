@@ -38,6 +38,8 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 
 The former disk-usage and statistics screens below are retained for legacy previews/tests. Production uses the growth workspace; `--ui-testing-growth` exercises it with isolated samples.
 
+For an explicit same-day comparison, `SpaceInsightsCoordinator` reads one complete snapshot by ID before pinning it. It owns that record only for the open analysis window, so replacement of `latest_manual.json` cannot erase the starting measurement. `ComparisonWindow.pinned` checks identity, time order and measurement compatibility independently of the automatic history list. The report cache distinguishes comparison modes even when baseline IDs coincide. Clearing the pin or closing the window releases it. Missing detail during loading produces a retryable error.
+
 ### Presentation (Legacy Screens)
 
 - `Views/ContentView.swift`

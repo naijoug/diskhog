@@ -606,10 +606,12 @@ final class SpaceInsightsCoordinator: ObservableObject {
         let currentID: UUID
         let baselineID: UUID?
         let historyCount: Int
+        let window: ComparisonWindow
     }
 
     @Published var window: ComparisonWindow {
         didSet {
+            if window != .pinned { lastHistoryWindow = window }
             if let key = window.storageKey {
                 defaults?.set(key, forKey: "preferredComparisonWindow")
             }
@@ -617,6 +619,12 @@ final class SpaceInsightsCoordinator: ObservableObject {
     }
     @Published private(set) var report: SpaceInsightsReport?
     @Published private(set) var isComputing = false
+    @Published private(set) var pinnedSnapshot: DiskSnapshot?
+    @Published private(set) var comparisonError: String?
+    @Published private var pinRequest: UUID?
+    var isPinning: Bool { pinRequest != nil }
+    private var lastHistoryWindow: ComparisonWindow
+    private var currentID: UUID?
 
     private let defaults: UserDefaults?
     private let maxCacheEntries = 2
@@ -627,7 +635,40 @@ final class SpaceInsightsCoordinator: ObservableObject {
 
     init(defaults: UserDefaults? = .standard) {
         self.defaults = defaults
-        self.window = ComparisonWindow(storageKey: defaults?.string(forKey: "preferredComparisonWindow"))
+        let initial = ComparisonWindow(storageKey: defaults?.string(forKey: "preferredComparisonWindow"))
+        self.window = initial
+        self.lastHistoryWindow = initial
+    }
+
+    // Keep exactly one complete record while the window is open. The next manual
+    // scan replaces latest_manual.json, so retaining only its ID would lose it.
+    func pinCurrent(storage: any SnapshotStoring) async {
+        guard isWindowOpen, !isComputing, !isPinning, pinnedSnapshot == nil,
+              let current = report?.current, current.id == currentID,
+              let analysis = current.analysis else { return }
+        let request = UUID()
+        pinRequest = request
+        comparisonError = nil
+        let loaded = try? await storage.loadSnapshot(id: current.id)
+        guard pinRequest == request else { return }
+        pinRequest = nil
+        guard !Task.isCancelled, isWindowOpen, currentID == current.id else { return }
+        guard let loaded, loaded.id == current.id, !loaded.isSummaryOnly,
+              loaded.analysis?.isComparable(to: analysis) == true else {
+            comparisonError = "无法读取完整记录，请重新扫描后再固定起点。"
+            return
+        }
+        pinnedSnapshot = loaded
+        window = .pinned
+    }
+
+    func clearPin() {
+        pinRequest = nil
+        pinnedSnapshot = nil
+        comparisonError = nil
+        if window == .pinned { window = lastHistoryWindow }
+        cacheOrder.removeAll { $0.window == .pinned }
+        cache = cache.filter { $0.key.window != .pinned }
     }
 
     func setWindowOpen(
@@ -638,6 +679,7 @@ final class SpaceInsightsCoordinator: ObservableObject {
     ) {
         if !isOpen {
             isWindowOpen = false
+            clearPin()
             computeTask?.cancel()
             computeTask = nil
             isComputing = false
@@ -666,6 +708,11 @@ final class SpaceInsightsCoordinator: ObservableObject {
 
     func update(current: DiskSnapshot?, history: [DiskSnapshot], storage: (any SnapshotStoring)? = nil) {
         guard isWindowOpen else { return }
+        if currentID != current?.id {
+            currentID = current?.id
+            pinRequest = nil
+        }
+        comparisonError = nil
         guard let current else {
             computeTask?.cancel()
             isComputing = false
@@ -673,16 +720,13 @@ final class SpaceInsightsCoordinator: ObservableObject {
             return
         }
         let comparable = ComparisonWindow.comparableHistory(for: current, in: history)
-        let baseline = ComparisonWindow.resolveBaseline(for: current, window: window, history: history)
-        let key = CacheKey(currentID: current.id, baselineID: baseline?.id, historyCount: history.count)
+        let baseline = ComparisonWindow.resolveBaseline(for: current, window: window, history: history,
+                                                        pinned: pinnedSnapshot)
+        let key = CacheKey(currentID: current.id, baselineID: baseline?.id, historyCount: history.count, window: window)
         if let cached = cache[key] {
             computeTask?.cancel()
             isComputing = false
-            if report?.current.id != cached.current.id ||
-                report?.baseline?.id != cached.baseline?.id ||
-                report?.window != window {
-                report = cached
-            }
+            report = cached
             return
         }
 
@@ -708,7 +752,7 @@ final class SpaceInsightsCoordinator: ObservableObject {
         isComputing = true
         let activeWindow = window
         computeTask = Task {
-            let built = await Task.detached(priority: .userInitiated) {
+            let built = await Task.detached(priority: .userInitiated) { () -> SpaceInsightsReport? in
                 let hydratedCurrent: DiskSnapshot
                 if current.isSummaryOnly, let storage, let loaded = try? await storage.loadSnapshot(id: current.id) {
                     hydratedCurrent = loaded
@@ -725,6 +769,11 @@ final class SpaceInsightsCoordinator: ObservableObject {
                 } else {
                     hydratedBaseline = nil
                 }
+                // Unavailable detail is not evidence that a directory disappeared.
+                guard !hydratedCurrent.isSummaryOnly, hydratedCurrent.id == current.id,
+                      hydratedBaseline?.isSummaryOnly != true, hydratedBaseline?.id == baseline?.id else { return nil }
+                if let previous = hydratedBaseline?.analysis,
+                   hydratedCurrent.analysis?.isComparable(to: previous) != true { return nil }
                 let summaryComparableIDs = Set(comparable.filter(\.isSummaryOnly).map(\.id))
                 let shallowSizes: [UUID: [String: Int64]]
                 if !summaryComparableIDs.isEmpty, let storage {
@@ -744,7 +793,13 @@ final class SpaceInsightsCoordinator: ObservableObject {
                 Darwin.malloc_zone_pressure_relief(nil, 0)
                 return computed
             }.value
-            guard !Task.isCancelled, self.isWindowOpen else { return }
+            guard !Task.isCancelled, self.isWindowOpen, window == activeWindow else { return }
+            guard let built else {
+                report = nil
+                isComputing = false
+                comparisonError = "无法读取完整的对比记录，请重试或重新扫描。"
+                return
+            }
             self.insertCache(built, for: key)
             report = built
             isComputing = false

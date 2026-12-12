@@ -211,7 +211,7 @@ struct GrowthOverview: View {
                                 .foregroundStyle(isBaseline ? Color.orange : (isCurrent ? Color.accentColor : Color.accentColor.opacity(0.85)))
                                 .symbolSize(isBaseline || isCurrent ? 64 : 32)
                         }
-                        .frame(height: 132)
+                        .frame(height: timeline.isEmpty ? 44 : 132)
                         .chartYAxisLabel("GB")
                         .chartYScale(domain: domain)
                         .chartXScale(range: .plotDimension(padding: 18))
@@ -241,6 +241,14 @@ struct GrowthOverview: View {
                                             selectClosestBaseline(to: tappedDate, in: report)
                                         }
                                     }
+                            }
+                        }
+                        .opacity(timeline.isEmpty ? 0 : 1)
+                        .overlay {
+                            if timeline.isEmpty {
+                                Text("此时段内没有每日自动记录。手动扫描可用于操作前后对比。")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .accessibilityIdentifier("growthTrendChart")
@@ -280,6 +288,7 @@ struct GrowthOverview: View {
                         HStack(alignment: .center, spacing: 10) {
                             let spanBadge: String? = {
                                 guard let baseline = report.baseline else { return nil }
+                                if report.window == .pinned { return "操作前后" }
                                 let spanDays = max(1, Calendar.current.dateComponents([.day], from: baseline.date, to: report.current.date).day ?? 1)
                                 return "\(baseline.date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))) → \(report.current.date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))) · \(spanDays)天"
                             }()
@@ -330,12 +339,12 @@ struct GrowthOverview: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.vertical, 12)
                         } else {
-                            if report.baseline == nil {
+                            if report.baseline == nil && report.window != .pinned {
                                 HStack(spacing: 8) {
                                     Image(systemName: "flag.checkered")
                                         .foregroundStyle(Color.accentColor)
                                         .accessibilityHidden(true)
-                                    Text("基准已建立 · 下一次有效日记录后显示增长。")
+                                    Text("基准已建立。可固定起点后再次扫描，或等待下一次自动记录。")
                                         .font(.callout)
                                         .foregroundStyle(.secondary)
                                     GrowthInfoHint(text: "旧数据或不同扫描范围的快照无法直接做差值比较，系统会在下次有效采集后自动开始计算增长。")
@@ -366,7 +375,8 @@ struct GrowthOverview: View {
                                 GrowthExportButton {
                                     GrowthCSV.data(report: report, rows: filteredRows)
                                 }
-                                .disabled(filteredRows.isEmpty || insights.isComputing)
+                                .disabled(filteredRows.isEmpty || insights.isComputing ||
+                                          (report.window == .pinned && report.baseline == nil))
                             }
                             .onChange(of: changeFilter) { newFilter in
                                 columnSort = .usage(.recommended(for: newFilter, hasBaseline: report.baseline != nil))
@@ -454,7 +464,7 @@ struct GrowthOverview: View {
                         }
                         .padding(.horizontal, 4)
                     }
-                } else {
+                } else if insights.comparisonError == nil && !insights.isComputing {
                     VStack(spacing: 14) {
                         ZStack {
                             Circle()
@@ -466,7 +476,7 @@ struct GrowthOverview: View {
                         }
                         Text("开始记录空间变化")
                             .font(.title2.bold())
-                        Text("完成第一次扫描建立基准；下一次有效日记录后，就能看到哪些应用和目录增长了。")
+                        Text("首次扫描后可固定起点，再次扫描即可查看前后变化。也可以等待下一次每日自动记录。")
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 420)
@@ -492,6 +502,9 @@ struct GrowthOverview: View {
         }
         .onChange(of: report.map { $0.baseline != nil }) { hasBaseline in
             if hasBaseline == false { columnSort = .usage(.sizeDescending) }
+            if hasBaseline == true && report?.window == .pinned {
+                columnSort = .usage(.recommended(for: changeFilter, hasBaseline: true))
+            }
         }
     }
 
@@ -650,7 +663,7 @@ struct GrowthOverview: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                         GrowthInfoHint(text: {
-                            var detail = "已扫描目录相对对比基准日的净变化（扫描目录总计 \(growthBytes(report.scannedCurrentTotal))）。"
+                            var detail = "已扫描目录相对所选基准的净变化（扫描目录总计 \(growthBytes(report.scannedCurrentTotal))）。"
                             if let unscanned = report.unscannedSystemDelta {
                                 detail += "\n系统/APFS 快照等未扫描层变化：\(growthDelta(unscanned))（等于卷级已用变化减去已扫描目录变化）。"
                             }
@@ -658,7 +671,7 @@ struct GrowthOverview: View {
                         }())
                     }
 
-                    Text(dirDelta.map(growthDelta) ?? "首次基准")
+                    Text(dirDelta.map(growthDelta) ?? (report.window == .pinned ? "—" : "首次基准"))
                         .font(.system(size: 24, weight: .bold, design: .rounded))
                         .foregroundStyle(deltaColor)
                         .monospacedDigit()

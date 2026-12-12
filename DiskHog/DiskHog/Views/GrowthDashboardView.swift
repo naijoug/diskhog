@@ -194,6 +194,19 @@ struct GrowthWorkspace: View {
 
                 GrowthAlertInbox(alerts: recording.growthAlerts)
 
+                if insights.pinnedSnapshot == nil {
+                    Button {
+                        Task { await insights.pinCurrent(storage: recording.snapshotStorage) }
+                    } label: {
+                        Label(insights.isPinning ? "读取中" : "固定起点", systemImage: "pin")
+                            .fixedSize()
+                    }
+                    .disabled(insights.report?.current.analysis == nil || insights.isComputing ||
+                              insights.isPinning || recording.isScanning)
+                    .help("固定当前显示的扫描记录。安装或构建后再次扫描，即可对比前后变化。关闭分析窗口会清除起点。")
+                    .accessibilityIdentifier("growthPin")
+                }
+
                 // Right Scan Action
                 HStack(spacing: 8) {
                     if recording.isScanning {
@@ -201,7 +214,10 @@ struct GrowthWorkspace: View {
                             .controlSize(.small)
                     }
                     Button {
-                        if recording.isScanning {
+                        if GrowthSampleData.simulatesManualScan {
+                            GrowthSampleData.saveManualSample(recording.snapshotStorage, after: true)
+                            Task { await recording.reloadHistory() }
+                        } else if recording.isScanning {
                             recording.cancelScan()
                         } else {
                             capacity.refresh()
@@ -221,7 +237,7 @@ struct GrowthWorkspace: View {
                         .padding(.vertical, 7)
                     }
                     .buttonStyle(GrowthHeaderActionButtonStyle(isCancel: recording.isScanning))
-                    .disabled(AppEnvironment.isUITesting)
+                    .disabled(insights.isPinning || (AppEnvironment.isUITesting && !GrowthSampleData.simulatesManualScan))
                     .help(recording.isScanning ? "取消当前正在进行的目录扫描" : "立即重新扫描配置目录（手动扫描不会覆盖每日自动基准）")
                     .accessibilityIdentifier("growthScanButton")
                 }
@@ -233,6 +249,24 @@ struct GrowthWorkspace: View {
             .accessibilityIdentifier("growthHeader")
 
             Divider()
+
+            if let pinned = insights.pinnedSnapshot {
+                PinnedComparisonBar(insights: insights, pinned: pinned)
+            }
+            if let error = insights.comparisonError {
+                HStack {
+                    Text(error).foregroundStyle(.orange)
+                    Button("重试") {
+                        if insights.report == nil {
+                            syncInsights()
+                        } else {
+                            Task { await insights.pinCurrent(storage: recording.snapshotStorage) }
+                        }
+                    }
+                    .disabled(insights.isComputing || insights.isPinning)
+                }
+                .padding(8)
+            }
 
             Group {
                 switch tab {
@@ -329,6 +363,51 @@ struct GrowthWorkspace: View {
             syncInsights()
             recording.settings.refresh()
         }
+    }
+}
+
+private struct PinnedComparisonBar: View {
+    @ObservedObject var insights: SpaceInsightsCoordinator
+    let pinned: DiskSnapshot
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "pin.fill").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text("起点 " + pinned.date.formatted(date: .numeric, time: .standard))
+                .fontWeight(.medium)
+                .monospacedDigit()
+            if insights.window != .pinned {
+                Button("与起点对比") { insights.window = .pinned }
+                    .accessibilityIdentifier("growthResumePin")
+            } else if insights.isComputing || insights.report?.window != .pinned {
+                Text(insights.comparisonError == nil ? "正在读取记录…" : "对比不可用")
+            } else if let report = insights.report {
+                if report.current.id == pinned.id {
+                    Text("操作完成后点击「扫描」。关闭窗口会清除起点。")
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("growthPinWaiting")
+                } else if let delta = report.scannedNetDelta {
+                    Text("→ " + report.current.date.formatted(date: .numeric, time: .standard))
+                        .monospacedDigit()
+                    Text("目录净变 " + growthDelta(delta))
+                        .fontWeight(.semibold)
+                        .foregroundStyle(delta > 0 ? Color.orange : delta < 0 ? Color.green : Color.secondary)
+                        .accessibilityIdentifier("growthPinDelta")
+                } else {
+                    Text(report.current.date <= pinned.date ? "请在起点时间之后重新扫描。" : "磁盘卷、扫描范围或计量口径不同，无法对比。")
+                        .foregroundStyle(.orange)
+                        .accessibilityIdentifier("growthPinUnavailable")
+                }
+            }
+            Spacer(minLength: 0)
+            Button("清除起点") { insights.clearPin() }
+                .accessibilityIdentifier("growthClearPin")
+        }
+        .font(.callout)
+        .controlSize(.small)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .background(Color.accentColor.opacity(0.08))
     }
 }
 
@@ -667,7 +746,29 @@ enum GrowthSampleData {
         }
     }
 
+    static var simulatesManualScan: Bool {
+        AppEnvironment.isUITesting && ProcessInfo.processInfo.arguments.contains("--ui-testing-growth-pin")
+    }
+
+    @MainActor static func saveManualSample(_ storage: any SnapshotStoring, after: Bool) {
+        guard storage is InMemoryStorageService else { return }
+        let date = Date().addingTimeInterval(after ? 0 : -600)
+        let size: Int64 = after ? 3_000_000_000 : 1_000_000_000
+        let path = "/Users/demo/Build"
+        let entry = UsageEntry(id: "directory:" + path, name: "Build", kind: .directory, size: size,
+                               locations: [.init(path: path, size: size, reason: "目录汇总")])
+        let analysis = UsageAnalysis(version: 1, volumeID: "demo", scope: ["/Users/demo"],
+                                     metric: "allocated-bytes-v3-depth5-same-device", startedAt: date, entries: [entry])
+        try? storage.saveSnapshot(DiskSnapshot(date: date, totalSize: 512_000_000_000,
+                                              availableSize: 100_000_000_000 - size, topItems: [],
+                                              source: .manual, analysis: analysis))
+    }
+
     @MainActor static func seed(_ storage: any SnapshotStoring) {
+        if simulatesManualScan {
+            saveManualSample(storage, after: false)
+            return
+        }
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-growth-projects") {
             seedProjectHistory(storage)
             return

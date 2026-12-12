@@ -97,6 +97,7 @@ struct GrowthDirectoryBrowser: View {
                 HStack(alignment: .center, spacing: 12) {
                     let spanBadge: String? = {
                         guard let report, let baseline = report.baseline else { return nil }
+                        if report.window == .pinned { return "操作前后" }
                         let from = baseline.date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
                         let to = report.current.date.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
                         return "\(from) → \(to)"
@@ -480,7 +481,7 @@ private struct DirectoryTreeRowView: View {
                 .frame(width: 76, alignment: .trailing)
 
             // Delta Pill
-            Text(node.totalDelta.map(growthDelta) ?? "深层")
+            Text(node.totalDelta.map(growthDelta) ?? "—")
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .foregroundStyle(deltaForeground)
                 .monospacedDigit()

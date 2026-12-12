@@ -266,11 +266,13 @@ struct UsageDetailView: View {
                             .foregroundStyle((delta ?? 0) > 0 ? Color.orange : ((delta ?? 0) < 0 ? Color.green : Color.secondary))
                             .monospacedDigit()
                             .accessibilityIdentifier("growthDetailPeriodChange")
-                        Text("·").foregroundStyle(.secondary)
-                        Text("日均变化 \(dailyChangeText)")
-                            .font(.callout.weight(.semibold))
-                            .monospacedDigit()
-                            .accessibilityIdentifier("growthDetailDailyChange")
+                        if report.window != .pinned || report.dailyChange(for: culprit) != nil {
+                            Text("·").foregroundStyle(.secondary)
+                            Text("日均变化 \(dailyChangeText)")
+                                .font(.callout.weight(.semibold))
+                                .monospacedDigit()
+                                .accessibilityIdentifier("growthDetailDailyChange")
+                        }
                     }
                     HStack(spacing: 8) {
                         if let baseline = report.baseline {
@@ -297,33 +299,34 @@ struct UsageDetailView: View {
 
             // Chart Card
             VStack(alignment: .leading, spacing: 8) {
-                Text("历史占用趋势")
+                Text(report.window == .pinned ? "操作前后占用" : "历史占用趋势")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
 
-                Chart(Array(points.enumerated()), id: \.offset) { _, point in
-                    let gb = Double(point.1) / 1_000_000_000
-                    AreaMark(x: .value("日期", point.0), y: .value("GB", gb))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [culprit.category.color.opacity(0.22), culprit.category.color.opacity(0.0)],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    LineMark(x: .value("日期", point.0), y: .value("GB", gb))
-                        .foregroundStyle(culprit.category.color)
-                        .lineStyle(StrokeStyle(lineWidth: 2))
-                    PointMark(x: .value("日期", point.0), y: .value("GB", gb))
-                        .foregroundStyle(culprit.category.color)
-                }
-                .frame(height: 144)
-                .chartYAxisLabel("GB")
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day, count: growthDayStride(points.map { $0.0 }))) { _ in
-                        AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.twoDigits).day(.twoDigits))
+                if report.window == .pinned {
+                    let maximum = max(points.map(\.1).max() ?? 0, 1)
+                    ForEach(Array(points.enumerated()), id: \.offset) { index, point in
+                        let isCurrent = index == points.count - 1
+                        HStack(spacing: 12) {
+                            Text(isCurrent ? "当前" : "起点").fontWeight(.medium)
+                            Text(point.0.formatted(date: .numeric, time: .standard))
+                                .foregroundStyle(.secondary)
+                            GeometryReader { proxy in
+                                Capsule().fill(Color.primary.opacity(0.06))
+                                Capsule().fill(isCurrent ? culprit.category.color : Color.secondary)
+                                    .frame(width: proxy.size.width * Double(point.1) / Double(maximum))
+                            }
+                            .frame(height: 8)
+                            Text(growthBytes(point.1))
+                                .frame(width: 90, alignment: .trailing)
+                        }
+                        .monospacedDigit()
+                        .padding(.vertical, 5)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier(isCurrent ? "growthPinAfter" : "growthPinBefore")
                     }
+                } else {
+                    historyChart(points)
                 }
             }
             .padding(14)
@@ -458,6 +461,33 @@ struct UsageDetailView: View {
         .frame(width: 720, height: 590)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("growthDetail")
+    }
+
+    private func historyChart(_ points: [(Date, Int64)]) -> some View {
+        Chart(Array(points.enumerated()), id: \.offset) { _, point in
+            let gb = Double(point.1) / 1_000_000_000
+            AreaMark(x: .value("日期", point.0), y: .value("GB", gb))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [culprit.category.color.opacity(0.22), culprit.category.color.opacity(0.0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            LineMark(x: .value("日期", point.0), y: .value("GB", gb))
+                .foregroundStyle(culprit.category.color)
+                .lineStyle(StrokeStyle(lineWidth: 2))
+            PointMark(x: .value("日期", point.0), y: .value("GB", gb))
+                .foregroundStyle(culprit.category.color)
+        }
+        .frame(height: 144)
+        .chartYAxisLabel("GB")
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .day, count: growthDayStride(points.map { $0.0 }))) { _ in
+                AxisGridLine()
+                AxisValueLabel(format: .dateTime.month(.twoDigits).day(.twoDigits))
+            }
+        }
     }
 }
 

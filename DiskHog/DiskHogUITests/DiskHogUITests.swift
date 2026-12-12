@@ -331,6 +331,45 @@ final class DiskHogReleaseAcceptanceTests: XCTestCase {
 }
 
 extension DiskHogUITests {
+    func testPinnedScanComparesManualResultsAndRestoresDailyMode() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-growth-pin", "--ui-testing-minimum-width"])
+        waitForMainWindow()
+        XCTAssertTrue(element("growthBaselineNotice").waitForExistence(timeout: 5))
+        app.buttons["growthPin"].click()
+        XCTAssertTrue(element("growthPinWaiting").waitForExistence(timeout: 5))
+        app.buttons["growthScanButton"].click()
+        let delta = element("growthPinDelta")
+        XCTAssertTrue(delta.waitForExistence(timeout: 5))
+        XCTAssertTrue(delta.label.contains("+2") || (delta.value as? String)?.contains("+2") == true)
+        app.scrollViews.firstMatch.swipeUp()
+        let row = app.buttons["growthRow.Build"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue((row.value as? String)?.contains("200%") == true)
+        XCTAssertTrue(app.buttons["growthExportCSV"].isEnabled)
+        row.click()
+        XCTAssertTrue(element("growthPinBefore").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("growthPinAfter").exists)
+        XCTAssertFalse(element("growthDetailDailyChange").exists)
+        let detail = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        detail.name = "Pinned comparison"
+        detail.lifetime = .keepAlways
+        add(detail)
+        app.buttons["完成"].click()
+        element("目录浏览").click()
+        XCTAssertTrue(element("growthDirectoryList").waitForExistence(timeout: 5))
+        XCTAssertTrue(delta.exists)
+        let tree = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        tree.name = "Pinned directory tree"
+        tree.lifetime = .keepAlways
+        add(tree)
+        app.buttons["上次"].firstMatch.click()
+        app.buttons["growthResumePin"].click()
+        XCTAssertTrue(delta.waitForExistence(timeout: 5))
+        app.buttons["growthClearPin"].click()
+        XCTAssertTrue(app.buttons["growthPin"].waitForExistence(timeout: 5))
+        XCTAssertFalse(delta.exists)
+    }
+
     func testProjectHistoryForecastAndGrowthWatch() throws {
         relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-growth-projects"])
         waitForMainWindow()

@@ -50,6 +50,7 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
     case days7
     case days30
     case custom(UUID)
+    case pinned
 
     var title: String {
         switch self {
@@ -57,6 +58,7 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
         case .days7: return "7天"
         case .days30: return "30天"
         case .custom: return "基准"
+        case .pinned: return "固定起点"
         }
     }
 
@@ -66,6 +68,7 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
         case .days7: return "对比近 7 天最早的有效自动记录"
         case .days30: return "对比近 30 天最早的有效自动记录"
         case .custom: return "自选任意历史日期作为对比基准"
+        case .pinned: return "将最新扫描和本窗口固定的记录对比，包括同一天的两次扫描"
         }
     }
 
@@ -74,7 +77,7 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
         case .previousRecord: return "previousRecord"
         case .days7: return "days7"
         case .days30: return "days30"
-        case .custom: return nil
+        case .custom, .pinned: return nil
         }
     }
 
@@ -100,10 +103,10 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
     static func resolveBaseline(
         for current: DiskSnapshot,
         window: ComparisonWindow,
-        history: [DiskSnapshot]
+        history: [DiskSnapshot],
+        pinned: DiskSnapshot? = nil
     ) -> DiskSnapshot? {
         let candidates = comparableHistory(for: current, in: history)
-        guard !candidates.isEmpty else { return nil }
         switch window {
         case .previousRecord:
             return candidates.last
@@ -115,6 +118,12 @@ enum ComparisonWindow: Equatable, Hashable, Sendable {
             return candidates.first(where: { $0.date >= cutoff }) ?? candidates.last
         case .custom(let id):
             return candidates.first(where: { $0.id == id }) ?? candidates.last
+        case .pinned:
+            // A missing or incompatible pin must never fall back to a different day.
+            guard let pinned, !pinned.isSummaryOnly, pinned.id != current.id,
+                  pinned.date < current.date, let before = pinned.analysis,
+                  current.analysis?.isComparable(to: before) == true else { return nil }
+            return pinned
         }
     }
 }
@@ -361,6 +370,8 @@ struct SpaceInsightsReport: Sendable {
     func dailyChange(for culprit: SpaceCulprit) -> Double? {
         guard let baseline, let delta = culprit.measuredDelta else { return nil }
         let elapsed = current.date.timeIntervalSince(baseline.date)
+        // Don't extrapolate a short installation or build to a full day.
+        if window == .pinned && elapsed < 86_400 { return nil }
         guard elapsed > 0 else { return nil }
         return Double(delta) * 86_400 / elapsed
     }
@@ -560,6 +571,13 @@ struct SpaceInsightsReport: Sendable {
     }
 
     func historyPoints(for culprit: SpaceCulprit) -> [(Date, Int64)] {
+        if window == .pinned {
+            let latest = (current.date, culprit.currentSize)
+            guard let baseline, let before = culprit.previousSize, culprit.measuredDelta != nil else {
+                return [latest]
+            }
+            return [(baseline.date, before), latest]
+        }
         if let series = culpritSeriesByID[culprit.id], series.count == historyDates.count {
             return Array(zip(historyDates, series))
         }

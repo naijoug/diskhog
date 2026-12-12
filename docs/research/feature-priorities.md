@@ -14,6 +14,12 @@
 | 6 | P2 | 目录树内显示子目录占比 | 一层里有几十个目录，先展开哪个？ | 低 | [dust](002-dust.md)、[diskonaut](005-diskonaut.md)、[SquirrelDisk](007-squirreldisk.md) |
 | 7 | P2 | 容量不足时间估算 | 按近期速度，可用空间还能撑多久？ | 高 | [ClearDisk](010-cleardisk.md) |
 
+## 后续开发 · 同一天的操作前后对比
+
+2026-12-12 已在开发版接入。参考 [MacDirStat](013-macdirstat.md) 保存操作前现场的做法，用户可在构建、安装或清理前扫描并点击「固定起点」，操作后再次扫描。概览、目录树和 CSV 都与这个起点比较。应用只在当前分析窗口保留一份完整记录，关闭窗口或清除起点即释放。[使用说明](../../DiskHog/docs/DAILY_RECORDING.md#compare-two-scans-in-one-window)
+
+**验收示例**：首次手动扫描的 Build 目录为 1 GB，十分钟后为 3 GB。排行显示增加 2 GB、增长 200%，详情列出两次的实际读数。短于一天的变化不折算为日均值。切回历史比较时，每日自动基准保持不变。
+
 ## P0 · 优先改善增长排查
 
 两项的改动位置、数据口径和验收用例见 [P0 具体实现方案](../plans/p0-growth-and-scan-diagnostics.md)。
