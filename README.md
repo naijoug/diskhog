@@ -97,10 +97,10 @@ See [Automatic Updates and Signed Releases](DiskHog/docs/AUTO_UPDATES.md) for ve
 
 ## Runtime Notes
 
-- The menu bar opens a resizable **空间变化** window with daily trends, application/directory growth rankings, detail paths, and recording settings.
+- The menu bar opens a resizable **空间变化** window with daily trends, growth rankings by bytes or percentage, daily change per entry, and expandable details for failed scans.
 - Enable **登录时启动 DiskHog** in Settings for unattended recording after login. The running menu bar app checks at launch, wake/session activity, and date changes; closing the analysis window leaves recording active, while quitting stops it.
 - A complete automatic scan establishes one baseline per local day. Manual scans update a separate latest record. Cancellation, lost permission or incomplete scans do not create history.
-- Default scan roots are the home directory including hidden items and `/Applications`; system `/Library` is an explicit opt-in in Settings. This does not cover all users, protected system data or external disks. New records use file allocated space to handle sparse virtual disks; legacy logical records are labeled and not mixed into growth comparisons; see [scope and measurement](DiskHog/docs/DAILY_RECORDING.md#scope-and-measurement).
+- Default scan roots are the home directory including hidden items and `/Applications`; Settings can also include system `/Library` and the current user’s Darwin cache and temporary directories. This does not cover all users, protected system data or external disks. New records use file allocated space to handle sparse virtual disks; legacy logical records are labeled and not mixed into growth comparisons; see [scope and measurement](DiskHog/docs/DAILY_RECORDING.md#scope-and-measurement).
 - Comparisons use the previous comparable day. Missing dates stay missing; old JSON remains readable without inventing application-level history.
 - Local JSON in `~/Library/Application Support/DiskHog/` retains 90 days of daily records and at most one latest manual result.
 - Use `--ui-testing --ui-testing-growth` for isolated samples of the new interface; these flags do not validate real permissions or login startup.

@@ -15,6 +15,19 @@ class SnapshotScheduler: ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var status = "等待每日记录"
     @Published private(set) var errorMessage: String?
+    @Published private(set) var scanDiagnostics: ScanDiagnostics?
+    private var errorTaskID: UUID?
+
+    var errorDiagnostics: ScanDiagnostics? {
+        guard let errorTaskID, scanDiagnostics?.taskID == errorTaskID else { return nil }
+        return scanDiagnostics
+    }
+
+    private func setError(_ message: String?, taskID: UUID? = nil) {
+        errorTaskID = message == nil ? nil : taskID
+        errorMessage = message
+    }
+
     @Published private(set) var history: [DiskSnapshot] = []
     @Published private(set) var latestItems: [DiskItem] = []
     @Published private(set) var automaticEnabled = true
@@ -26,7 +39,7 @@ class SnapshotScheduler: ObservableObject {
         includesSharedLibrary = enabled
         captureService?.includesSharedLibrary = enabled
         defaults?.set(enabled, forKey: "includeSharedLibrary")
-        errorMessage = nil
+        setError(nil)
         clearRetryBackoff()
         status = "扫描范围已更新，请点击“重新扫描目录”"
     }
@@ -36,7 +49,7 @@ class SnapshotScheduler: ObservableObject {
         includesUserCaches = enabled
         captureService?.includesUserCaches = enabled
         defaults?.set(enabled, forKey: "includeUserDarwinCaches")
-        errorMessage = nil
+        setError(nil)
         clearRetryBackoff()
         status = "扫描范围已更新，请点击“重新扫描目录”"
     }
@@ -84,7 +97,10 @@ class SnapshotScheduler: ObservableObject {
             guard revision == historyRevision, !Task.isCancelled else { return }
             history = loaded
         }
-        catch { errorMessage = "无法读取历史记录：\(error.localizedDescription)" }
+        catch {
+            guard revision == historyRevision, !Task.isCancelled else { return }
+            setError("无法读取历史记录：\(error.localizedDescription)")
+        }
     }
 
     func setAutomaticEnabled(_ enabled: Bool) {
@@ -124,10 +140,7 @@ class SnapshotScheduler: ObservableObject {
             guard current.timeIntervalSince(sleepStartedAt) >= 60 else { return }
             self.sleepStartedAt = nil
         }
-        if let retryAfterDay, !Calendar.current.isDate(retryAfterDay, inSameDayAs: current) {
-            clearRetryBackoff()
-        }
-        guard sessionActive, retryAfter.map({ current >= $0 }) ?? true else { return }
+        guard sessionActive else { return }
         checkNow()
     }
 
@@ -265,6 +278,9 @@ class SnapshotScheduler: ObservableObject {
         historyTask = nil
         historyRevision += 1
         snapshotTask?.cancel()
+        if let id = snapshotTaskID, scanDiagnostics?.taskID == id {
+            recordCancellation(taskID: id)
+        }
         snapshotTask = nil
         snapshotTaskID = nil
         isScanning = false
@@ -273,6 +289,11 @@ class SnapshotScheduler: ObservableObject {
     /// 合并同一轮中的检查请求，避免慢速扫描与下一次定时检查重叠。
     func checkNow() {
         guard hasStarted, automaticEnabled else { return }
+        let current = now()
+        if let retryAfterDay, !Calendar.current.isDate(retryAfterDay, inSameDayAs: current) {
+            clearRetryBackoff()
+        }
+        guard retryAfter.map({ current >= $0 }) ?? true else { return }
         requestScan(manual: false)
     }
 
@@ -297,10 +318,53 @@ class SnapshotScheduler: ObservableObject {
 
     // MARK: - Private Methods
 
+    private func receive(_ event: UsageCaptureEvent, taskID: UUID, startedAt: Date, source: DiskSnapshot.Source) {
+        guard snapshotTaskID == taskID else { return }
+        switch event {
+        case .started(let paths):
+            scanDiagnostics = ScanDiagnostics(taskID: taskID, startedAt: startedAt, source: source,
+                                              phase: .scanning, roots: paths.map { ScanRootDiagnostic(path: $0) })
+        case .root(let index, let rootStatus):
+            guard scanDiagnostics?.taskID == taskID else { return }
+            scanDiagnostics?.roots[index].status = rootStatus
+            if rootStatus == .scanning, let path = scanDiagnostics?.roots[index].path {
+                status = "正在扫描：" + path
+            }
+        case .readingCapacity:
+            setPhase(.readingCapacity, taskID: taskID)
+            status = "正在读取磁盘容量"
+        case .analyzing:
+            setPhase(.analyzing, taskID: taskID)
+            status = "正在分析磁盘用量"
+        }
+    }
+
+    private func setPhase(_ phase: ScanPhase, taskID: UUID) {
+        guard scanDiagnostics?.taskID == taskID else { return }
+        scanDiagnostics?.phase = phase
+    }
+
+    private func recordCancellation(taskID: UUID) {
+        status = "扫描已取消，保留上次完整结果"
+        guard var diagnostics = scanDiagnostics, diagnostics.taskID == taskID else { return }
+        if let index = diagnostics.roots.firstIndex(where: { $0.status == .scanning }) {
+            diagnostics.roots[index].status = .cancelled
+        }
+        diagnostics.phase = .cancelled
+        scanDiagnostics = diagnostics
+        setError(status, taskID: taskID)
+    }
+
     /// 检查是否需要创建今日快照，如果需要则创建
     private func checkAndCreateSnapshot(manual: Bool, taskID: UUID) async {
         await historyTask?.value
-        guard !Task.isCancelled, permissionManager.hasFullDiskAccess() else {
+        guard snapshotTaskID == taskID else { return }
+        if Task.isCancelled {
+            recordCancellation(taskID: taskID)
+            return
+        }
+        guard permissionManager.hasFullDiskAccess() else {
+            if errorDiagnostics != nil { setError(nil) }
             status = "需要完全磁盘访问权限"
             Logger.shared.info("未检测到完全磁盘访问权限，跳过每日快照")
             return
@@ -319,13 +383,15 @@ class SnapshotScheduler: ObservableObject {
             )
             defer { ProcessInfo.processInfo.endActivity(activity) }
 
-            errorMessage = nil
+            setError(nil)
             isScanning = true
             status = "正在扫描"
             let startedAt = now()
             var snapshot: DiskSnapshot
             if let captureService {
-                let capture = try await captureService.capture(startedAt: startedAt) { status = "正在扫描：" + $0 }
+                let capture = try await captureService.capture(startedAt: startedAt) { event in
+                    receive(event, taskID: taskID, startedAt: startedAt, source: manual ? .manual : .automatic)
+                }
                 snapshot = capture.snapshot
                 snapshot.source = manual ? .manual : .automatic
             } else {
@@ -333,18 +399,26 @@ class SnapshotScheduler: ObservableObject {
             }
             try Task.checkCancellation()
             // 前台扫描可能已在等待期间写入今日快照，权限也可能被撤销。
+            setPhase(.verifyingPermission, taskID: taskID)
             guard permissionManager.hasFullDiskAccess() else {
                 throw DiskHogError.scanFailed(reason: "扫描期间权限已变化，未保存历史")
             }
             guard Calendar.current.isDate(startedAt, inSameDayAs: now()) else {
                 clearRetryBackoff()
+                setPhase(.crossedDay, taskID: taskID)
                 status = "已跨日，等待重新建立今日记录"
                 Logger.shared.info("扫描跨越日期边界，未写入旧日快照，等待建立今日记录")
                 return
             }
-            guard try manual || shouldCreateSnapshot() else { await reloadHistory(); return }
+            setPhase(.checkingBaseline, taskID: taskID)
+            guard try manual || shouldCreateSnapshot() else {
+                status = "今日已记录"
+                await reloadHistory()
+                return
+            }
 
             // Keep encoding, disk I/O and retention off the main actor.
+            setPhase(.saving, taskID: taskID)
             status = "正在保存记录"
             historyRevision += 1
             let result = try await storageService.saveAndPrune(snapshot, olderThan: 90)
@@ -354,16 +428,28 @@ class SnapshotScheduler: ObservableObject {
             latestItems = []
             status = manual ? "手动扫描已更新 · 每日基准保持不变" : "今日已记录"
             clearRetryBackoff()
-            errorMessage = result.cleanupWarning.map { "记录已保存，但旧记录清理失败：" + $0 }
+            setPhase(result.cleanupWarning == nil ? .saved : .cleanup, taskID: taskID)
+            setError(result.cleanupWarning.map { "记录已保存，但旧记录清理失败：" + $0 }, taskID: taskID)
             Logger.shared.info("每日快照创建成功")
 
-        } catch is CancellationError {
-            guard snapshotTaskID == taskID else { return }
-            status = "扫描已取消，保留上次完整结果"
-            Logger.shared.info("每日快照扫描已取消")
         } catch {
             guard snapshotTaskID == taskID else { return }
-            errorMessage = error.localizedDescription
+            if Task.isCancelled || error is CancellationError {
+                recordCancellation(taskID: taskID)
+                Logger.shared.info("每日快照扫描已取消")
+                return
+            }
+            if let diagnostics = scanDiagnostics, diagnostics.taskID == taskID {
+                let message: String
+                if case DiskHogError.scanFailed(let reason) = error {
+                    message = reason
+                } else {
+                    message = error.localizedDescription
+                }
+                setError("\(diagnostics.phase.rawValue)失败：\(message)", taskID: taskID)
+            } else {
+                setError(error.localizedDescription)
+            }
             status = "未完成记录 · 15 分钟后重试"
             setRetryBackoff()
             Logger.shared.error("创建每日快照失败: \(error.localizedDescription)")

@@ -6,7 +6,7 @@ Daily recording and growth analysis were updated on October 26, 2026. The produc
 
 DiskHog is a menu bar macOS application that combines:
 
-- a permission-gated scanner for the home directory and `/Applications`, with opt-in system `/Library`
+- a permission-gated scanner for the home directory and `/Applications`, with opt-in system `/Library` and per-user Darwin cache and temporary roots
 - a lightweight persistence layer for daily snapshots
 - a statistics screen that converts snapshots into chart-ready series
 - activity-driven daily recording, with a one-minute date check and optional login startup
@@ -22,7 +22,7 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
   - `AppBootstrap` creates shared `AppDependencies`, owns and starts `SnapshotScheduler`, and records initialization errors
   - `AppDependencies` shares scan and chart services plus storage through `SnapshotStoring`; `makeDefault()` uses JSON storage and `makePreview()` uses in-memory storage
   - initialization failure renders `StartupErrorView` instead of silently substituting preview storage
-  - UI-test mode opens a regular window with in-memory storage and no scheduler; `--ui-testing-menu-bar` retains the native menu-bar entry instead of opening that window; the XCTest host uses the same isolated bootstrap policy
+  - UI-test mode opens a regular window with in-memory storage and no automatic scheduling; `--ui-testing-menu-bar` retains the native menu-bar entry instead of opening that window; the XCTest host uses the same isolated bootstrap policy
 
 ### Application Updates
 
@@ -139,7 +139,7 @@ The former disk-usage and statistics screens below are retained for legacy previ
 
 1. Normal bootstrap calls `SnapshotScheduler.start(createImmediately: true)`. Production observes activity and checks the date every minute; the legacy test-only default remains an hourly timer.
 2. Automatic recording first checks its enabled state and Full Disk Access, then looks for today's automatic baseline. A manual record does not satisfy that requirement.
-3. Production captures the home directory and `/Applications` with five levels of materialized detail; system `/Library` is opt-in, and deeper content is still totaled.
+3. Production freezes the enabled roots at the start of each attempt. It materializes five levels, extends large hotspots up to eight, and totals deeper content. Capture reports ordered per-root states to the scheduler. The overview can display the skipped paths or root error from the current diagnostic without storing an incomplete snapshot.
 4. Before saving, the scheduler rechecks cancellation, permission, date and baseline existence. Automatic baselines are immutable for the day; manual results go to `latest_manual.json`. Future-dated history does not block today.
 5. Complete scan results are saved and old snapshots are trimmed; partial, empty, or canceled scans are discarded. `stop()` cancels an active check, and completion of an older canceled task cannot clear the task started after a restart.
 

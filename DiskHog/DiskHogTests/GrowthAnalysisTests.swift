@@ -833,6 +833,125 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertEqual(allBySizeAsc.last?.name, "Static")
     }
 
+    private func growthSnapshot(_ date: Date, _ sizes: [String: Int64],
+                                scope: [String]? = nil, metric: String = "allocated") -> DiskSnapshot {
+        let entries = sizes.map { name, size in
+            let path = home.path + "/" + name
+            return UsageEntry(id: "directory:" + path, name: (path as NSString).lastPathComponent,
+                              kind: .directory, size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+        }.sorted { $0.id < $1.id }
+        return DiskSnapshot(date: date, totalSize: 100_000_000_000, availableSize: 40_000_000_000,
+                            topItems: [], source: .automatic,
+                            analysis: UsageAnalysis(version: 1, volumeID: "disk", scope: scope ?? [home.path],
+                                                    metric: metric, startedAt: date, entries: entries))
+    }
+
+    func testGrowthRateAndDailyChangeFollowSelectedAggregateBaseline() throws {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        let cache = "Library/Caches/" + app.bundleID
+        let container = "Library/Containers/" + app.bundleID
+        let earlier = growthSnapshot(date.addingTimeInterval(-4 * 86_400),
+                                     [cache: 20_000_000, container: 80_000_000, "Large": 10_000_000_000])
+        let previous = growthSnapshot(date.addingTimeInterval(-36 * 3600),
+                                      [cache: 25_000_000, container: 25_000_000, "Large": 11_000_000_000])
+        let current = growthSnapshot(date, [cache: 100_000_000, container: 100_000_000, "Large": 11_000_000_000])
+        let history = [earlier, previous, current]
+        let week = SpaceAttributionEngine.makeReport(current: current, window: .days7, history: history, installedApplications: [app])
+        let editor = try XCTUnwrap(week.culprits.first { $0.name == app.name })
+        XCTAssertEqual(editor.locations.count, 2)
+        XCTAssertEqual(editor.growthRate, .ratio(1))
+        XCTAssertEqual(week.dailyChange(for: editor), 25_000_000)
+        XCTAssertEqual(week.filteredCulprits(category: nil, filter: .increased, sort: .deltaDescending, search: "").first?.name, "Large")
+        XCTAssertEqual(week.filteredCulprits(category: nil, filter: .increased, overviewSort: .growthRateDescending, search: "").first?.name, app.name)
+
+        let recent = SpaceAttributionEngine.makeReport(current: current, window: .custom(previous.id), history: history, installedApplications: [app])
+        let match = try XCTUnwrap(recent.filteredCulprits(category: .application, filter: .increased,
+                                                          overviewSort: .growthRateDescending, search: "eDiT").first)
+        XCTAssertEqual(match.growthRate, .ratio(3))
+        XCTAssertEqual(recent.dailyChange(for: match), 100_000_000)
+    }
+
+    func testGrowthRateSortUsesRawSignedRatesThenNewAndUnavailableInBothDirections() throws {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        // Small and Larger have the same rate. Near has a lower rate that displays identically.
+        let previous = growthSnapshot(date.addingTimeInterval(-86_400),
+                                      ["Small": 100, "Larger": 200, "Twin": 200, "Near": 999_999,
+                                       "Removed": 50, "Shrink": 80, "Flat": 10, "Empty": 0])
+        let current = growthSnapshot(date, ["Small": 200, "Larger": 400, "Twin": 400, "Near": 1_999_997,
+                                            "Shrink": 40, "Flat": 10, "Empty": 0, "New": 10])
+        let report = SpaceAttributionEngine.makeReport(current: current, window: .previousRecord, history: [previous], installedApplications: [])
+        func names(_ sort: OverviewColumnSort) -> [String] {
+            report.filteredCulprits(category: nil, filter: .all, overviewSort: sort, search: "").map(\.name)
+        }
+        XCTAssertEqual(names(.growthRateDescending), ["Larger", "Twin", "Small", "Near", "Flat", "Shrink", "Removed", "New", "Empty"])
+        XCTAssertEqual(names(.growthRateAscending), ["Removed", "Shrink", "Flat", "Near", "Larger", "Twin", "Small", "New", "Empty"])
+        let expected: [(String, CulpritGrowthRate, Double)] = [
+            ("New", .new, 10), ("Removed", .ratio(-1), -50), ("Shrink", .ratio(-0.5), -40),
+            ("Empty", .unavailable, 0), ("Flat", .ratio(0), 0)
+        ]
+        for (name, rate, daily) in expected {
+            let culprit = try XCTUnwrap(report.culprits.first { $0.name == name })
+            XCTAssertEqual(culprit.growthRate, rate)
+            XCTAssertEqual(report.dailyChange(for: culprit), daily)
+        }
+    }
+
+    func testGrowthMetricsRequireComparableSizesAndPositiveElapsedTime() throws {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        let earlier = date.addingTimeInterval(-86_400)
+        let sizes: [String: Int64] = ["One": 10, "Two": 100]
+        let current = growthSnapshot(date, sizes)
+        let history = [growthSnapshot(earlier, sizes, scope: [home.path, "/Applications"]),
+                       growthSnapshot(earlier, sizes, metric: "logical")]
+        let report = SpaceAttributionEngine.makeReport(current: current, window: .previousRecord, history: history, installedApplications: [])
+        XCTAssertNil(report.baseline)
+        let sorted = report.filteredCulprits(category: nil, filter: .increased, overviewSort: .growthRateAscending, search: "")
+        XCTAssertEqual(sorted.map(\.name), ["Two", "One"])
+        for culprit in sorted {
+            XCTAssertEqual(culprit.growthRate, .unavailable)
+            XCTAssertNil(report.dailyChange(for: culprit))
+        }
+
+        func comparing(to baselineDate: Date) -> SpaceInsightsReport {
+            SpaceAttributionEngine.makeReport(current: current, baseline: growthSnapshot(baselineDate, sizes),
+                                              window: .previousRecord, comparableSnapshots: [], installedApplications: [])
+        }
+        for invalid in [date, date.addingTimeInterval(1)] {
+            let invalidReport = comparing(to: invalid)
+            let culprit = try XCTUnwrap(invalidReport.culprits.first)
+            XCTAssertNil(invalidReport.dailyChange(for: culprit))
+        }
+        let location = SpaceCulpritLocation(path: "/deep", currentSize: 20, previousSize: nil,
+                                            reason: "", hotspotPath: "/deep", hotspotDelta: nil)
+        let incomplete = SpaceCulprit(id: "deep", name: "Deep", category: .workspace, bundleID: nil, appBundlePath: nil,
+                                      currentSize: 20, previousSize: 20, growthStreak: 0, primaryHotspotPath: "/deep",
+                                      primaryHotspotDelta: nil, locations: [location])
+        XCTAssertEqual(incomplete.growthRate, .unavailable)
+        XCTAssertNil(comparing(to: earlier).dailyChange(for: incomplete))
+    }
+
+    func testGrowthRateRanksAllMatchesBeforeDisplayLimitAndTakesPriorityOverStreak() {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        let names = (0..<120).map { "Large\($0)" }
+        func sample(_ daysAgo: Int, large: Int64, small: Int64) -> DiskSnapshot {
+            var sizes = Dictionary(uniqueKeysWithValues: names.map { ($0, large) })
+            sizes["Small"] = small
+            return growthSnapshot(date.addingTimeInterval(-Double(daysAgo) * 86_400), sizes)
+        }
+        let current = sample(0, large: 130_000_000, small: 30_000_000)
+        let history = [sample(3, large: 100_000_000, small: 10_000_000),
+                       sample(2, large: 110_000_000, small: 10_000_000),
+                       sample(1, large: 120_000_000, small: 20_000_000)]
+        let report = SpaceAttributionEngine.makeReport(current: current, window: .previousRecord, history: history, installedApplications: [])
+        let byStreak = report.filteredCulprits(category: nil, filter: .streak, sort: .deltaDescending, search: "")
+        XCTAssertEqual(byStreak.count, 121)
+        XCTAssertEqual(byStreak.first?.growthStreak, 3)
+        XCTAssertEqual(byStreak.last?.name, "Small")
+        let byRate = report.filteredCulprits(category: nil, filter: .streak, overviewSort: .growthRateDescending, search: "")
+        XCTAssertEqual(byRate.prefix(120).first?.name, "Small")
+        XCTAssertEqual(byRate.first?.growthStreak, 2)
+    }
+
     func testCompactDirectoryUsageEntryRoundTripsAndDecodesLegacyVerboseJSON() throws {
         let path = "/Users/fixture/Library/Caches/go-build"
         let directoryEntry = UsageEntry(

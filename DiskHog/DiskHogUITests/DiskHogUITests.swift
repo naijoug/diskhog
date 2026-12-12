@@ -331,6 +331,57 @@ final class DiskHogReleaseAcceptanceTests: XCTestCase {
 }
 
 extension DiskHogUITests {
+    func testGrowthRateSortAndDailyChangeUseSelectedBaseline() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-minimum-width"])
+        waitForMainWindow()
+        app.buttons["上次"].firstMatch.click()
+        app.scrollViews.firstMatch.swipeUp()
+        let editor = app.buttons["growthRow.示例编辑器"]
+        let cache = app.buttons["growthRow.示例缓存"]
+        let rate = app.buttons["growthSortRate"]
+        XCTAssertTrue(cache.waitForExistence(timeout: 5))
+        XCTAssertLessThan(editor.frame.minY, cache.frame.minY)
+        rate.click()
+        XCTAssertLessThan(cache.frame.minY, editor.frame.minY)
+        XCTAssertTrue((cache.value as? String)?.contains("100%") == true)
+        let ranking = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        ranking.name = "Growth rankings at minimum width"
+        ranking.lifetime = .keepAlways
+        add(ranking)
+        rate.click()
+        XCTAssertLessThan(editor.frame.minY, cache.frame.minY)
+        cache.click()
+        let daily = app.staticTexts["growthDetailDailyChange"]
+        XCTAssertTrue(daily.waitForExistence(timeout: 5))
+        XCTAssertTrue(daily.label.contains("100") || (daily.value as? String)?.contains("100") == true)
+        app.buttons["完成"].click()
+        app.scrollViews.firstMatch.swipeDown()
+        app.buttons["growthBaseline7Days"].click()
+        app.scrollViews.firstMatch.swipeUp()
+        XCTAssertTrue((cache.value as? String)?.contains("300%") == true)
+    }
+
+    func testFirstScanFailureShowsAllPathsAndUnvisitedRoot() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-partial-scan", "--ui-testing-empty-statistics"])
+        waitForMainWindow()
+        let details = app.buttons["查看本次扫描明细"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        let fourthPath = app.staticTexts["/Applications/Sample-4.app"]
+        XCTAssertFalse(fourthPath.exists)
+        details.click()
+        XCTAssertTrue(app.staticTexts["/Users/demo · 已完成"].exists)
+        XCTAssertTrue(app.staticTexts["/Library · 未开始"].exists)
+        app.buttons["/Applications · 部分读取（4 项）"].click()
+        XCTAssertTrue(fourthPath.waitForExistence(timeout: 5))
+        let diagnostic = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        diagnostic.name = "Partial scan by root"
+        diagnostic.lifetime = .keepAlways
+        add(diagnostic)
+        details.click()
+        XCTAssertFalse(fourthPath.exists)
+        XCTAssertTrue(element("growthEmptyState").exists)
+    }
+
     func testGrowthDashboardShowsChangesAndApplicationDetail() throws {
         relaunch(with: ["--ui-testing", "--ui-testing-growth"])
         waitForMainWindow()

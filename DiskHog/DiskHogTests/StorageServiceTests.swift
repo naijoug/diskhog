@@ -54,7 +54,8 @@ final class StorageServiceTests: XCTestCase {
         var topLevelItems: [URL]?
         var scannedItems: [URL: Result<DiskItem, Error>] = [:]
         var scannedReports: [URL: Result<DiskScanReport, Error>] = [:]
-        var scanCalls = 0
+        private(set) var scannedURLs: [URL] = []
+        var scanCalls: Int { scannedURLs.count }
         var suspendScans = false
         var onScanStarted: (() -> Void)?
         private var continuations: [CheckedContinuation<Void, Never>] = []
@@ -78,7 +79,7 @@ final class StorageServiceTests: XCTestCase {
         }
 
         func scanDirectoryWithReport(at url: URL, maxDepth: Int, useCache: Bool) async throws -> DiskScanReport {
-            scanCalls += 1
+            scannedURLs.append(url)
             if suspendScans {
                 await withCheckedContinuation { continuation in
                     continuations.append(continuation)
@@ -627,5 +628,310 @@ private final class BackgroundStorageFileManager: FileManager {
     override func removeItem(at url: URL) throws {
         XCTAssertFalse(Thread.isMainThread)
         try super.removeItem(at: url)
+    }
+}
+
+extension StorageServiceTests {
+    private final class DiagnosticStorage: SnapshotStoring {
+        let base = InMemoryStorageService()
+        var saveAttempts = 0
+        var saveError: Error?
+        var cleanupError: Error?
+        var historyError: Error?
+
+        func saveSnapshot(_ snapshot: DiskSnapshot) throws {
+            saveAttempts += 1
+            if let saveError { throw saveError }
+            try base.saveSnapshot(snapshot)
+        }
+
+        func loadSnapshots() throws -> [DiskSnapshot] {
+            if let historyError { throw historyError }
+            return try base.loadSnapshots()
+        }
+
+        func deleteOldSnapshots(olderThan days: Int) throws {
+            if let cleanupError { throw cleanupError }
+            try base.deleteOldSnapshots(olderThan: days)
+        }
+
+        func getLatestSnapshot() -> DiskSnapshot? { base.getLatestSnapshot() }
+    }
+
+    @MainActor
+    private final class DiagnosticFixture {
+        let scanner = MockDiskScanService()
+        let permission = MockPermissionManager()
+        let storage = DiagnosticStorage()
+        let scheduler: SnapshotScheduler
+        let roots: [URL]
+
+        init(date: @escaping () -> Date = Date.init, capacityFailure: Bool = false) {
+            let home = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+            roots = ["Home", "Applications", "Library"].map { home.appendingPathComponent($0) }
+            let capture = UsageCaptureService(scanner: scanner, home: home, roots: roots, readCapacity: { _ in
+                if capacityFailure { throw DiskHogError.invalidPath }
+                return VolumeCapacity(volumeID: "test", total: 100, free: 20, important: nil, measuredAt: date())
+            }, now: date)
+            scheduler = SnapshotScheduler(storageService: storage, scanService: scanner, permissionManager: permission,
+                                          captureService: capture, now: date)
+            for url in roots {
+                scanner.scannedItems[url] = .success(DiskItem(name: url.lastPathComponent, path: url, size: 10,
+                                                              isDirectory: true, lastModified: date()))
+            }
+        }
+    }
+
+    @MainActor
+    func testDiagnosticRootsPreserveOrderAllSkippedPathsAndBaseline() async throws {
+        let startedAt = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3600)
+        var current = startedAt
+        let f = DiagnosticFixture(date: { current })
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        var baseline = createTestSnapshot(date: startedAt)
+        baseline.source = .automatic
+        try f.storage.base.saveSnapshot(baseline)
+        let second = f.roots[1]
+        let skipped = (1...4).map { second.appendingPathComponent("denied-\($0)").path }
+        let item = try XCTUnwrap(f.scanner.scannedItems[second]).get()
+        f.scanner.scannedReports[second] = .success(DiskScanReport(item: item, skippedPaths: skipped))
+        scheduler.start()
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+
+        let partial = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertEqual(partial.roots.map(\.path), f.roots.map(\.path))
+        XCTAssertEqual(partial.roots.map(\.status), [.completed, .partial(skippedPaths: skipped), .pending])
+        XCTAssertEqual(partial.phase, .scanning)
+        XCTAssertEqual(partial.startedAt, startedAt)
+        XCTAssertEqual(partial.source, .manual)
+        XCTAssertEqual(f.scanner.scannedURLs, Array(f.roots.prefix(2)))
+        XCTAssertEqual(scheduler.history.map(\.id), [baseline.id])
+        XCTAssertEqual(try f.storage.loadSnapshots().map(\.id), [baseline.id])
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+
+        scheduler.handleActivity()
+        XCTAssertNil(scheduler.snapshotTask)
+        XCTAssertEqual(scheduler.errorDiagnostics, partial)
+        current = current.addingTimeInterval(16 * 60)
+        scheduler.checkNow()
+        let dailyCheck = try XCTUnwrap(scheduler.snapshotTask)
+        await dailyCheck.value
+        XCTAssertEqual(scheduler.status, "今日已记录")
+        XCTAssertEqual(scheduler.errorDiagnostics, partial)
+        XCTAssertEqual(f.scanner.scanCalls, 2)
+
+        f.scanner.scannedReports[second] = .failure(DiskHogError.invalidPath)
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+        let failed = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertNotEqual(failed.taskID, partial.taskID)
+        XCTAssertEqual(failed.roots.map(\.status), [.completed, .failed(message: DiskHogError.invalidPath.localizedDescription), .pending])
+        XCTAssertEqual(f.scanner.scannedURLs, Array(f.roots.prefix(2)) + Array(f.roots.prefix(2)))
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+
+        f.storage.historyError = DiskHogError.invalidPath
+        await scheduler.reloadHistory()
+        XCTAssertTrue(try XCTUnwrap(scheduler.errorMessage).contains("无法读取历史记录"))
+        XCTAssertNil(scheduler.errorDiagnostics)
+        XCTAssertEqual(scheduler.scanDiagnostics, failed)
+    }
+
+    @MainActor
+    func testCaptureCallbackCancellationStopsBeforeScannerEntry() async throws {
+        let scanner = MockDiskScanService()
+        let capture = UsageCaptureService(scanner: scanner)
+        var frozenPaths: [String] = []
+        let task = Task {
+            try await capture.capture(startedAt: Date()) { event in
+                switch event {
+                case .started(let paths):
+                    frozenPaths = paths
+                    capture.includesSharedLibrary = true
+                case .root(0, .scanning):
+                    withUnsafeCurrentTask { $0?.cancel() }
+                default:
+                    XCTFail("Unexpected progress after cancellation")
+                }
+            }
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Capture should propagate cancellation from its callback")
+        } catch is CancellationError {}
+        XCTAssertEqual(frozenPaths, [capture.home.path, "/Applications"])
+        XCTAssertTrue(scanner.scannedURLs.isEmpty)
+    }
+
+    @MainActor
+    func testCancelledRootWithLateScannerErrorAndSuccessfulManualRetry() async throws {
+        let f = DiagnosticFixture()
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+        let baseline = try XCTUnwrap(scheduler.latestSnapshot)
+        let first = expectation(description: "First root waiting")
+        let second = expectation(description: "Second root waiting")
+        f.scanner.suspendScans = true
+        f.scanner.onScanStarted = { first.fulfill() }
+        scheduler.scanNow()
+        let task = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [first], timeout: 2)
+        f.scanner.onScanStarted = { second.fulfill() }
+        f.scanner.resumeNextScan()
+        await fulfillment(of: [second], timeout: 2)
+        XCTAssertEqual(scheduler.scanDiagnostics?.roots.map(\.status), [.completed, .scanning, .pending])
+        f.scanner.scannedReports[f.roots[1]] = .failure(DiskHogError.invalidPath)
+        scheduler.cancelScan()
+        f.scanner.resumeNextScan()
+        await task.value
+        let cancelled = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertEqual(cancelled.phase, .cancelled)
+        XCTAssertEqual(cancelled.roots.map(\.status), [.completed, .cancelled, .pending])
+        XCTAssertEqual(scheduler.history.map(\.id), [baseline.id])
+        XCTAssertEqual(f.storage.saveAttempts, 1)
+
+        f.scanner.suspendScans = false
+        f.scanner.scannedReports = [:]
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+        let retry = try XCTUnwrap(scheduler.scanDiagnostics)
+        XCTAssertNotEqual(retry.taskID, cancelled.taskID)
+        XCTAssertEqual(retry.phase, .saved)
+        XCTAssertEqual(retry.roots.map(\.status), [.completed, .completed, .completed])
+        XCTAssertNil(scheduler.errorMessage)
+        XCTAssertNil(scheduler.errorDiagnostics)
+        XCTAssertEqual(f.storage.saveAttempts, 2)
+        XCTAssertEqual(scheduler.history.count, 2)
+        XCTAssertEqual(scheduler.history.first { $0.source == .automatic }?.id, baseline.id)
+    }
+
+    @MainActor
+    func testRestartIgnoresLateRootReportAndOldCompletion() async throws {
+        let f = DiagnosticFixture()
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        f.scanner.suspendScans = true
+        let oldStarted = expectation(description: "Old capture waiting")
+        f.scanner.onScanStarted = { oldStarted.fulfill() }
+        scheduler.start(createImmediately: true)
+        let oldTask = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [oldStarted], timeout: 2)
+        scheduler.stop()
+        let cancelled = try XCTUnwrap(scheduler.scanDiagnostics)
+        XCTAssertEqual(cancelled.roots.map(\.status), [.cancelled, .pending, .pending])
+
+        let newStarted = expectation(description: "New capture waiting")
+        f.scanner.onScanStarted = { newStarted.fulfill() }
+        scheduler.start(createImmediately: true)
+        let newTask = try XCTUnwrap(scheduler.snapshotTask)
+        await fulfillment(of: [newStarted], timeout: 2)
+        let active = try XCTUnwrap(scheduler.scanDiagnostics)
+        XCTAssertNotEqual(active.taskID, cancelled.taskID)
+        XCTAssertEqual(active.source, .automatic)
+        XCTAssertEqual(active.roots.map(\.status), [.scanning, .pending, .pending])
+        f.scanner.resumeNextScan()
+        await oldTask.value
+        XCTAssertEqual(scheduler.scanDiagnostics, active)
+        XCTAssertNil(scheduler.errorMessage)
+        XCTAssertTrue(scheduler.isScanning)
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+        f.scanner.suspendScans = false
+        f.scanner.resumeNextScan()
+        await newTask.value
+        XCTAssertEqual(scheduler.scanDiagnostics?.taskID, active.taskID)
+        XCTAssertEqual(scheduler.scanDiagnostics?.phase, .saved)
+        XCTAssertEqual(f.storage.saveAttempts, 1)
+    }
+
+    @MainActor
+    func testStorageFailureAndCleanupWarningKeepCompletedRootDetails() async throws {
+        let f = DiagnosticFixture()
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        f.storage.saveError = DiskHogError.invalidPath
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+        let failure = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertEqual(failure.phase, .saving)
+        XCTAssertEqual(failure.roots.map(\.status), [.completed, .completed, .completed])
+        XCTAssertTrue(try XCTUnwrap(scheduler.errorMessage).contains("保存记录失败"))
+        XCTAssertTrue(scheduler.history.isEmpty)
+        XCTAssertTrue(try f.storage.loadSnapshots().isEmpty)
+
+        f.storage.saveError = nil
+        f.storage.cleanupError = DiskHogError.invalidPath
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+        let warning = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertNotEqual(warning.taskID, failure.taskID)
+        XCTAssertEqual(warning.phase, .cleanup)
+        XCTAssertEqual(warning.roots, failure.roots)
+        XCTAssertTrue(try XCTUnwrap(scheduler.errorMessage).contains("记录已保存，但旧记录清理失败"))
+        XCTAssertEqual(scheduler.latestSnapshot?.source, .manual)
+        XCTAssertEqual(try f.storage.loadSnapshots().map(\.id), scheduler.history.map(\.id))
+        XCTAssertEqual(f.storage.saveAttempts, 2)
+    }
+
+    @MainActor
+    func testCapacityFailureInFirstCaptureAndPreflightPermissionDenial() async throws {
+        let f = DiagnosticFixture(capacityFailure: true)
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+        let failure = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertEqual(failure.phase, .readingCapacity)
+        XCTAssertEqual(failure.roots.map(\.status), [.completed, .completed, .completed])
+        XCTAssertTrue(try XCTUnwrap(scheduler.errorMessage).contains("读取磁盘容量失败"))
+        XCTAssertTrue(scheduler.history.isEmpty)
+        f.permission.hasFullDiskAccessValue = false
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scheduler.status, "需要完全磁盘访问权限")
+        XCTAssertNil(scheduler.errorDiagnostics)
+        XCTAssertEqual(scheduler.scanDiagnostics, failure)
+        XCTAssertEqual(f.scanner.scanCalls, 3)
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+    }
+
+    @MainActor
+    func testRevokedPermissionAndDayChangeAfterCapturePreventStorage() async throws {
+        var date = Date()
+        let f = DiagnosticFixture(date: { date })
+        let scheduler = f.scheduler
+        defer { scheduler.stop() }
+        f.scanner.suspendScans = true
+        let started = expectation(description: "Permission check capture")
+        f.scanner.onScanStarted = { started.fulfill() }
+        scheduler.start(createImmediately: true)
+        await fulfillment(of: [started], timeout: 2)
+        f.permission.hasFullDiskAccessValue = false
+        f.scanner.suspendScans = false
+        f.scanner.resumeNextScan()
+        await scheduler.snapshotTask?.value
+        let revoked = try XCTUnwrap(scheduler.errorDiagnostics)
+        XCTAssertEqual(revoked.phase, .verifyingPermission)
+        XCTAssertEqual(revoked.roots.map(\.status), [.completed, .completed, .completed])
+        XCTAssertTrue(try XCTUnwrap(scheduler.errorMessage).contains("复核磁盘权限失败"))
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+
+        let restarted = expectation(description: "Day change capture")
+        f.permission.hasFullDiskAccessValue = true
+        f.scanner.suspendScans = true
+        f.scanner.onScanStarted = { restarted.fulfill() }
+        scheduler.scanNow()
+        await fulfillment(of: [restarted], timeout: 2)
+        date = date.addingTimeInterval(2 * 86400)
+        f.scanner.suspendScans = false
+        f.scanner.resumeNextScan()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scheduler.scanDiagnostics?.phase, .crossedDay)
+        XCTAssertEqual(scheduler.scanDiagnostics?.roots, revoked.roots)
+        XCTAssertNil(scheduler.errorDiagnostics)
+        XCTAssertEqual(f.storage.saveAttempts, 0)
+        XCTAssertTrue(scheduler.history.isEmpty)
     }
 }

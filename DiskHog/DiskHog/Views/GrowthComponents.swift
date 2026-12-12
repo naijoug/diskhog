@@ -126,6 +126,7 @@ struct ComparisonWindowToolbar: View {
             ) {
                 window = .days7
             }
+            .accessibilityIdentifier("growthBaseline7Days")
             GrowthChipButton(
                 title: "30天",
                 isSelected: window == .days30,

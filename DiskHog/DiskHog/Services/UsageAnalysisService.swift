@@ -84,6 +84,44 @@ struct UsageCapture {
     let snapshot: DiskSnapshot
 }
 
+enum ScanRootStatus: Equatable {
+    case pending, scanning, completed, cancelled
+    case partial(skippedPaths: [String])
+    case failed(message: String)
+}
+
+struct ScanRootDiagnostic: Equatable {
+    let path: String
+    var status: ScanRootStatus = .pending
+}
+
+enum ScanPhase: String {
+    case scanning = "扫描目录"
+    case readingCapacity = "读取磁盘容量"
+    case analyzing = "分析磁盘用量"
+    case verifyingPermission = "复核磁盘权限"
+    case checkingBaseline = "复核每日基准"
+    case saving = "保存记录"
+    case cleanup = "清理旧记录"
+    case saved = "记录已保存"
+    case cancelled = "扫描已取消"
+    case crossedDay = "扫描已跨日"
+}
+
+struct ScanDiagnostics: Equatable {
+    let taskID: UUID
+    let startedAt: Date
+    let source: DiskSnapshot.Source
+    var phase: ScanPhase
+    var roots: [ScanRootDiagnostic]
+}
+
+enum UsageCaptureEvent {
+    case started(paths: [String])
+    case root(index: Int, status: ScanRootStatus)
+    case readingCapacity, analyzing
+}
+
 @MainActor
 final class UsageCaptureService {
     let scanner: any DiskScanning
@@ -103,6 +141,7 @@ final class UsageCaptureService {
         return result
     }
     private let now: () -> Date
+    private let readCapacity: (URL) async throws -> VolumeCapacity
 
     static func darwinUserCacheRoots() -> [URL] {
         let keys = [_CS_DARWIN_USER_CACHE_DIR, _CS_DARWIN_USER_TEMP_DIR]
@@ -130,8 +169,10 @@ final class UsageCaptureService {
         roots: [URL]? = nil,
         includesSharedLibrary: Bool = false,
         includesUserCaches: Bool = false,
+        readCapacity: @escaping (URL) async throws -> VolumeCapacity = VolumeCapacity.read(at:),
         now: @escaping () -> Date = Date.init
     ) {
+        self.readCapacity = readCapacity
         self.now = now
         self.scanner = scanner
         self.home = home.standardizedFileURL.resolvingSymlinksInPath()
@@ -140,28 +181,52 @@ final class UsageCaptureService {
         self.explicitRoots = roots?.map { $0.standardizedFileURL.resolvingSymlinksInPath() }
     }
 
-    func capture(startedAt: Date, progress: (String) -> Void) async throws -> UsageCapture {
-        let roots = self.roots // Freeze scope for the entire capture.
-        let scope = roots.map { $0.standardizedFileURL.path }.sorted()
-        var items: [DiskItem] = []
-        for root in roots {
+    func capture(startedAt: Date, progress: (UsageCaptureEvent) -> Void) async throws -> UsageCapture {
+        func emit(_ event: UsageCaptureEvent) throws {
             try Task.checkCancellation()
-            progress(root.path)
-            let report = try await scanner.scanDirectoryWithReport(
-                at: root,
-                maxDepth: 5,
-                hotspotMaxDepth: 8,
-                hotspotMinSize: 20 * 1024 * 1024,
-                includeFiles: false,
-                useCache: false
-            )
+            progress(event)
+            try Task.checkCancellation()
+        }
+
+        let roots = self.roots // Freeze scope for the entire capture.
+        let paths = roots.map { $0.standardizedFileURL.path }
+        try emit(.started(paths: paths))
+        let scope = paths.sorted()
+        var items: [DiskItem] = []
+        for (index, root) in roots.enumerated() {
+            try emit(.root(index: index, status: .scanning))
+            let report: DiskScanReport
+            do {
+                report = try await scanner.scanDirectoryWithReport(
+                    at: root,
+                    maxDepth: 5,
+                    hotspotMaxDepth: 8,
+                    hotspotMinSize: 20 * 1024 * 1024,
+                    includeFiles: false,
+                    useCache: false
+                )
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try emit(.root(index: index, status: .failed(message: error.localizedDescription)))
+                throw error
+            }
             guard report.isComplete else {
-                throw DiskHogError.scanFailed(reason: "扫描不完整，未保存历史。无法读取 \(report.skippedPaths.count) 项：\(report.skippedPaths.prefix(3).joined(separator: "、"))")
+                try emit(.root(index: index, status: .partial(skippedPaths: report.skippedPaths)))
+                throw DiskHogError.scanFailed(reason: "\(root.path) 有 \(report.skippedPaths.count) 项无法读取，本次记录未保存")
             }
             items.append(report.item)
+            try emit(.root(index: index, status: .completed))
         }
-        try Task.checkCancellation()
-        let capacity = try await VolumeCapacity.read(at: home)
+        try emit(.readingCapacity)
+        let capacity: VolumeCapacity
+        do {
+            capacity = try await readCapacity(home)
+        } catch {
+            try Task.checkCancellation()
+            throw error
+        }
+        try emit(.analyzing)
         let topItems = Array(items.sorted { $0.size > $1.size }.prefix(20)).map { item in
             var summary = item
             summary.children = nil
