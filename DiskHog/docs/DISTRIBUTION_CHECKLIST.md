@@ -20,8 +20,8 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 - [ ] No known security vulnerabilities
 
 ### Version Information
-- [ ] Version number updated in Info.plist (CFBundleShortVersionString)
-- [ ] Build number updated in Info.plist (CFBundleVersion)
+- [ ] App target `MARKETING_VERSION` updated for Debug and Release and verified in the built Info.plist (`CFBundleShortVersionString`)
+- [ ] App target `CURRENT_PROJECT_VERSION` increased for both configurations and verified in the built Info.plist (`CFBundleVersion`)
 - [ ] Version number updated in DMG filename
 - [ ] Release notes prepared
 - [ ] CHANGELOG updated
@@ -148,9 +148,10 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 - [ ] `./DiskHog/scripts/build-and-package.sh --notarize --yes` fails before building when the notary profile is unavailable
 - [ ] Distribution package created with `./DiskHog/scripts/build-and-package.sh --notarize --yes`
 - [ ] Notarization completed successfully
-- [ ] Any failed or rejected notarization prints the Apple notary log before the script exits
-- [ ] Notarization ticket stapled to DMG: `xcrun stapler validate ./DiskHog/DiskHog-1.1.0.dmg`
-- [ ] Gatekeeper accepts the DMG: `spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.1.0.dmg`
+- [ ] For unsuccessful submissions, inspect the reported evidence folder and any downloaded `notary.log.json`
+- [ ] Read the built version with `version=$(plutil -extract CFBundleShortVersionString raw DiskHog/build/Build/Products/Release/DiskHog.app/Contents/Info.plist)`
+- [ ] Verify the stapled ticket with `xcrun stapler validate "./DiskHog/DiskHog-$version.dmg"`
+- [ ] Check Gatekeeper with `spctl -a -vv -t open --context context:primary-signature "./DiskHog/DiskHog-$version.dmg"`
 
 ### Clean-Account Verification
 - [ ] Fresh macOS user has no prior `~/Library/Application Support/DiskHog/` state
@@ -192,7 +193,7 @@ See [Automatic Updates](./AUTO_UPDATES.md) for the signed candidate and draft wo
 ## Distribution Checklist
 
 ### Files to Distribute
-- [ ] DiskHog-1.1.0.dmg (or current version)
+- [ ] `DiskHog-<version>.dmg`
 - [ ] README.md or user guide
 - [ ] LICENSE file
 - [ ] Release notes

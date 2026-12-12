@@ -22,7 +22,7 @@ DiskHog 1.1.0 起使用固定版本 Sparkle 2.10.0，支持 macOS 13+。Swift Pa
 - 公证 profile：`loom-beta-notary`，与 Loom 共用；撤销或轮换凭据时需一起维护。
 - Sparkle 使用 **DiskHog 独立**的 EdDSA 密钥，钥匙串 account 为 `com.diskhog.DiskHog`，不复用 Tauri updater 密钥。
 - `Info.plist` 仅包含公开 EdDSA 公钥。私钥不在仓库、产物、日志或 GitHub 客户端配置中。
-- 发布目标固定为个人公开仓库 `naijoug/diskhog`。当前它是发布产物仓库，不是源码镜像；创建仓库不等于公开本地源码。
+- 发布目标固定为个人公开仓库 `naijoug/diskhog`。该仓库同时托管源码和发布产物。推送到 `main` 的提交公开可见，Release 草稿需单独发布后才会提供给普通用户。
 - 公开配置在 `scripts/release-config.sh`，可由进程环境显式覆盖 Apple identity/profile。任何更换签名团队、公钥或发布源需按迁移流程处理，不能静默切换。
 
 长期保管此更新密钥。若要迁移构建机器，在自己的安全环境使用 Sparkle `generate_keys --account com.diskhog.DiskHog -x <仓库外安全文件>` 导出，再在新机器导入。不要把导出内容放进命令参数、聊天或 Git。已有客户端信任的公钥不可随意替换。
