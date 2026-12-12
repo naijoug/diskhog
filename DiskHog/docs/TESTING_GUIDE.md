@@ -66,6 +66,7 @@ Find the relevant cases in these existing classes:
 | Scan coverage, cancellation, cache, navigation, and partial-scan handling | `DiskScanServiceTests`, `DiskUsageViewModelTests` |
 | Storage, retention, and scheduler | `StorageServiceTests` (includes scheduler cases) |
 | Daily capture, attribution, stable deltas, baseline/manual persistence, login settings | `GrowthAnalysisTests` |
+| Automatic growth watches, Xcode projects, CSV and directory shares, volume forecasts | `GrowthAlertTests`, `ProjectAttributionTests`, `GrowthExportTests`, `CapacityForecastTests` |
 | Chart shaping and statistics state | `ChartDataServiceTests`, `StatisticsViewModelTests` |
 | Permission detection and onboarding | `PermissionManagerTests`, `ContentViewModelTests` |
 | Bootstrap success and initialization failure | `ContentViewModelTests` (includes `testAppBootstrap_...` cases) |
@@ -82,8 +83,9 @@ For the opt-in real installation acceptance of the immutable 1.1.0 candidate, ru
 - `DiskHogTests` uses the app executable as `TEST_HOST`. `AppBootstrap` detects XCTest through its configuration environment or loaded XCTest class, uses in-memory storage, and does not create the background scheduler. Individual storage tests still inject temporary on-disk storage.
 - `--ui-testing` / `DISKHOG_UI_TESTING=1` opens a regular window, bypasses the presentation permission gate, and uses screen sample data. Add `--ui-testing-statistics` to start in statistics and `--ui-testing-empty-statistics` for its empty state.
 - Add `--ui-testing-growth` to exercise the production growth workspace with in-memory samples, disabled scan/login controls, and no background recorder. `--ui-testing-empty-statistics` also supplies its empty state. New `testGrowth...` UI tests cover overview/detail, directories/settings, and empty history.
+- Add `--ui-testing-growth-projects` to `--ui-testing --ui-testing-growth` for eleven days of Xcode project and volume readings. `testProjectHistoryForecastAndGrowthWatch` checks the forecast, export control, project list and in-memory watch. System notification delivery requires a separate manual check.
 - Add `--ui-testing-menu-bar` alongside `--ui-testing` to use the real menu-bar scene without creating the extra test window. Storage remains isolated and screens still use sample data; this mode tests the entry point, not Full Disk Access.
-- UI-test flags also select in-memory bootstrap storage and disable the background scheduler. Explicit dependency providers in unit tests remain honored, so their caller owns fixture isolation.
+- UI-test flags also select in-memory bootstrap storage and disable automatic scheduling. Growth samples create an isolated recorder. Explicit dependency providers in unit tests remain honored, so their caller owns fixture isolation.
 - `smoke-launch.sh` uses `DISKHOG_UI_TESTING=1` with the same storage and scheduler isolation. A pass establishes that the process stayed alive for the smoke interval; it does not validate production storage initialization, real scanning, permissions, or full UI behavior.
 - Do not delete real Application Support data as test cleanup. UI tests use sample data; real permission and filesystem acceptance must still be run separately.
 - Scan regressions exercise actual temporary directories, unreadable descendants at multiple display depths, hidden files, broken symbolic links, and cache invalidation. An injected file manager deletes a listed file just before metadata retrieval to check that accessible siblings survive and the report stays partial. Cancellation regressions cover initial scans, refresh, and drill-down, including late results from a scan service that ignores cancellation.

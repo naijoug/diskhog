@@ -32,6 +32,10 @@ The codebase follows an MVVM-style split with a lightweight app-level dependency
 
 `AppDependencies.makeDefault()` creates one `SnapshotScheduler` with a `UsageCaptureService` and login settings adapter. `AppDependencies` also owns a separate `VolumeCapacityMonitor`. The menu panel and analysis window refresh it on presentation and while visible. It reads volume metadata independently of capture, daily scheduling, and snapshot storage. The menu bar presents `MenuRecordingSummary`; the resizable analysis window presents `GrowthWorkspace` (`Views/GrowthDashboardView.swift`) composed of `GrowthOverview` (`Views/GrowthOverviewView.swift`), `CulpritRowButton`/`UsageDetailView` (`Views/GrowthCulpritViews.swift`), `GrowthDirectoryBrowser` (`Views/GrowthDirectoryBrowserView.swift`), `RecordingSettingsView` (`Views/RecordingSettingsView.swift`), and shared controls (`Views/GrowthComponents.swift`) through the existing permission gate. `UsageAnalysisService` captures aggregates while `SpaceAttributionEngine` (`Services/SpaceAttributionEngine.swift`), `SpaceAttributionClassifier` (`Services/SpaceAttributionRules.swift`), and domain models (`Models/SpaceAttribution.swift`) retroactively resolve disjoint 4-category culprits, hotspot chains, multi-day comparison windows, growth streaks, and the hierarchical `DirectoryDeltaNode` tree over persisted snapshots. Closing a view does not cancel this shared capture. Test bootstrap never starts it.
 
+`SnapshotScheduler` owns `GrowthAlerts`. After an automatic save, the service loads the preceding automatic snapshot if any watches exist and the two records are comparable. It computes changes off the main actor and persists the latest hit per watch in user defaults. The menu and analysis window share this state through `Views/GrowthAlertViews.swift`.
+
+`UsageAnalysisService` stores optional DerivedData workspace paths in full records. `SpaceAttributionEngine` groups them within Xcode's existing allocation. `GrowthCSV` uses the overview's sorted rows before the display limit. `CapacityForecast` only needs volume readings and comparison metadata from snapshot summaries.
+
 The former disk-usage and statistics screens below are retained for legacy previews/tests. Production uses the growth workspace; `--ui-testing-growth` exercises it with isolated samples.
 
 ### Presentation (Legacy Screens)
@@ -106,7 +110,7 @@ The former disk-usage and statistics screens below are retained for legacy previ
 2. If dependency creation throws, bootstrap records the error and the scene displays `StartupErrorView`; no scheduler is started.
 3. With valid dependencies, `ContentView` appears and asks `ContentViewModel` to refresh permission state.
 4. The initial view-model state keeps the permission gate closed, preventing the scan view from mounting before the first check. `PermissionManager` checks Full Disk Access. Missing permission shows `WelcomeView`, including on subsequent launches; UI-test mode bypasses this gate.
-5. Once permission is granted, the main shell exposes the disk usage and statistics tabs. App activation triggers another permission check.
+5. Once permission is granted, `ContentView` presents `GrowthWorkspace` when a recorder is available. The legacy shell exposes the disk usage and statistics tabs in its absence. App activation triggers another permission check.
 
 ### 2. Disk Usage Scan Flow
 
@@ -159,7 +163,7 @@ The former disk-usage and statistics screens below are retained for legacy previ
 - Permission checks, scanning, storage, chart shaping, and scheduling live in separate services.
 - UI state is kept out of the service layer.
 - Unit tests target the service and view-model layers directly.
-- UI tests use sample data for the disk usage and statistics screens. Bootstrap uses in-memory storage and does not create the scheduler; see [Test Isolation](../TESTING_GUIDE.md#test-isolation). This does not establish real permission or filesystem coverage.
+- UI tests use sample data for the disk usage and statistics screens. Bootstrap uses in-memory storage and leaves automatic scheduling off. Growth samples create an isolated recorder; see [Test Isolation](../TESTING_GUIDE.md#test-isolation). This does not establish real permission or filesystem coverage.
 
 ### Important Current Constraints
 

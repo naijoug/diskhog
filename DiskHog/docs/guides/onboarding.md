@@ -57,8 +57,8 @@ This is an optional orientation for new contributors. For a focused task, use th
 3. `DiskHog/DiskHog/DiskHogApp.swift`
 4. `DiskHog/DiskHog/Views/ContentView.swift`
 5. `DiskHog/DiskHog/ViewModels/ContentViewModel.swift`
-6. `DiskHog/DiskHog/ViewModels/DiskUsageViewModel.swift`
-7. `DiskHog/DiskHog/ViewModels/StatisticsViewModel.swift`
+6. `DiskHog/DiskHog/Views/GrowthDashboardView.swift`
+7. `DiskHog/DiskHog/Services/SpaceAttributionEngine.swift`
 8. `DiskHog/DiskHog/Services/`
 
 That order mirrors the actual runtime flow and keeps you from reading the whole repo bottom-up.
@@ -67,8 +67,7 @@ That order mirrors the actual runtime flow and keeps you from reading the whole 
 
 - `DiskHogApp` owns `AppBootstrap`, which creates shared dependencies, owns the scheduler, and records initialization errors.
 - `ContentView` decides whether the user sees onboarding or the main app.
-- `DiskUsageListView` handles real-time inspection of the file tree.
-- `StatisticsView` handles historical reporting from persisted snapshots.
+- `GrowthWorkspace` presents the overview, directory tree, watch controls and settings. `DiskUsageListView` and `StatisticsView` remain available for previews and regression tests.
 - Services are small and direct, with shared `AppDependencies` and a `SnapshotStoring` persistence interface.
 
 If you keep that model in mind, most files are easy to place.
@@ -83,7 +82,7 @@ Use [Quick Reference](../QUICK_REFERENCE.md) for build commands, [Development Ve
 - UI tests launch with `--ui-testing` to avoid live permission prompts.
 - UI tests use deterministic sample data and cover list navigation, refresh, statistics tab switching, chart switching, empty states, and launch performance.
 - `DiskHog/scripts/smoke-launch.sh` validates that a built app starts and remains alive without using XCTest automation.
-- UI/smoke startup uses in-memory storage and does not create the scheduler. Production storage, filesystem coverage, and permissions still need separate acceptance checks. Details are in [Test Isolation](../TESTING_GUIDE.md#test-isolation).
+- UI/smoke startup uses in-memory storage and leaves automatic scheduling off. Growth samples create an isolated recorder. Production storage, filesystem coverage, and permissions still need separate acceptance checks. Details are in [Test Isolation](../TESTING_GUIDE.md#test-isolation).
 - Scan and snapshot tests should verify hidden-file coverage, partial-scan warnings, and that incomplete scans are not persisted as historical data.
 - Manual testing still matters for:
   - Full Disk Access onboarding

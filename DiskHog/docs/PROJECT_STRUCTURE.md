@@ -65,11 +65,11 @@ diskhog/
   - `DiskScanService`: recursive scan engine with hidden-file coverage, skipped-path reporting, deep hotspot materialization, and a short-lived in-memory cache.
   - `StorageService.swift`: defines `SnapshotStoring`, JSON-backed `StorageService`, and `InMemoryStorageService` for previews and injected dependencies.
   - `ChartDataService`: line and pie chart aggregation.
-  - `SnapshotScheduler`: activity-driven daily recording, one task owner, manual capture and retention cleanup.
+  - `SnapshotScheduler`: activity-driven daily recording, one task owner, manual capture and retention cleanup. `GrowthAlerts` evaluates saved automatic records and feeds `GrowthAlertViews`.
   - `UsageAnalysisService`: complete captures and application attribution; `SpaceAttributionRules` and `SpaceAttributionEngine`: 4-category disjoint attribution, hotspot collapsing, multi-day windows, and hierarchical delta tree; `VolumeCapacity`: live volume capacity monitor; `RecordingSettings`: login-item integration.
   - `Logger`: console output through `print`; it does not write or rotate log files.
 - `ViewModels/`:
-  - `ContentViewModel`: permission gate and tab selection.
+  - `ContentViewModel`: permission gate and legacy tab selection.
   - `DiskUsageViewModel`: scan lifecycle, navigation, refresh, partial-scan warnings, and complete-scan snapshot creation.
   - `StatisticsViewModel`: snapshot loading and chart state.
 - `Views/`:
@@ -79,6 +79,7 @@ diskhog/
   - `StatisticsView`: legacy trend/category charts.
   - `GrowthDashboardView`: production `GrowthWorkspace` shell, `MenuRecordingSummary`, and `GrowthSampleData`.
   - `GrowthOverviewView`, `GrowthCulpritViews`, `GrowthDirectoryBrowserView`, `RecordingSettingsView`, and `GrowthComponents`: modular production screens (overview, culprit list/detail, directory delta tree, settings, and shared UI controls).
+- `Models/CapacityForecast.swift` evaluates recent raw free space for `Views/CapacityForecastView.swift`. `Models/GrowthCSV.swift` encodes all matching overview rows.
 - `Models/UsageAnalysis.swift` and `Models/SpaceAttribution.swift`: stable aggregates, comparable daily differences, and attribution report models. See [Daily Recording](DAILY_RECORDING.md).
 
 ## Test Layout
