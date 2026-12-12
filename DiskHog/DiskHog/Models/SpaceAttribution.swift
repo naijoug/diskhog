@@ -199,6 +199,24 @@ enum UsageColumnSort: Equatable, Sendable {
     }
 }
 
+enum OverviewColumnSort: Equatable, Sendable {
+    case usage(UsageColumnSort)
+    case growthRateDescending
+    case growthRateAscending
+
+    func resolved(hasBaseline: Bool) -> Self {
+        if hasBaseline { return self }
+        if case .usage(let sort) = self, sort.isSizeColumn { return self }
+        return .usage(.sizeDescending)
+    }
+}
+
+enum CulpritGrowthRate: Equatable, Sendable {
+    case ratio(Double)
+    case new
+    case unavailable
+}
+
 struct SpaceCulpritLocation: Equatable, Identifiable, Sendable {
     var id: String { path }
     let path: String
@@ -223,6 +241,18 @@ struct SpaceCulprit: Identifiable, Equatable, Sendable {
     let primaryHotspotPath: String
     let primaryHotspotDelta: Int64?
     let locations: [SpaceCulpritLocation]
+
+    // Attribution can carry forward a location's current bytes when its baseline depth is unknown.
+    fileprivate var measuredDelta: Int64? {
+        guard !locations.contains(where: { $0.previousSize == nil }) else { return nil }
+        return delta
+    }
+
+    var growthRate: CulpritGrowthRate {
+        guard let previousSize, let measuredDelta else { return .unavailable }
+        if previousSize > 0 { return .ratio(Double(measuredDelta) / Double(previousSize)) }
+        return currentSize > 0 ? .new : .unavailable
+    }
 }
 
 struct DirectoryDeltaNode: Identifiable, Sendable {
@@ -300,6 +330,22 @@ struct SpaceInsightsReport: Sendable {
         sort: UsageColumnSort,
         search: String
     ) -> [SpaceCulprit] {
+        filteredCulprits(category: category, filter: filter, overviewSort: .usage(sort), search: search)
+    }
+
+    func dailyChange(for culprit: SpaceCulprit) -> Double? {
+        guard let baseline, let delta = culprit.measuredDelta else { return nil }
+        let elapsed = current.date.timeIntervalSince(baseline.date)
+        guard elapsed > 0 else { return nil }
+        return Double(delta) * 86_400 / elapsed
+    }
+
+    func filteredCulprits(
+        category: SpaceCategory?,
+        filter: ChangeFilter,
+        overviewSort: OverviewColumnSort,
+        search: String
+    ) -> [SpaceCulprit] {
         var base = category == nil ? culprits : culprits.filter { $0.category == category }
         if !search.isEmpty {
             base = base.filter { culprit in
@@ -323,25 +369,32 @@ struct SpaceInsightsReport: Sendable {
                 base = base.filter { $0.growthStreak >= 2 }
             }
         }
-        let effectiveSort = baseline == nil && sort.isDeltaColumn ? .sizeDescending : sort
+        let effectiveSort = overviewSort.resolved(hasBaseline: baseline != nil)
         return base.sorted { lhs, rhs in
-            if filter == .streak, effectiveSort == .deltaDescending, lhs.growthStreak != rhs.growthStreak {
+            if filter == .streak, effectiveSort == .usage(.deltaDescending), lhs.growthStreak != rhs.growthStreak {
                 return lhs.growthStreak > rhs.growthStreak
             }
             switch effectiveSort {
-            case .sizeDescending:
-                return lhs.currentSize == rhs.currentSize ? lhs.id < rhs.id : lhs.currentSize > rhs.currentSize
-            case .sizeAscending:
+            case .usage(.sizeDescending):
+                break
+            case .usage(.sizeAscending):
                 return lhs.currentSize == rhs.currentSize ? lhs.id < rhs.id : lhs.currentSize < rhs.currentSize
-            case .deltaDescending:
+            case .usage(.deltaDescending):
                 let l = lhs.delta ?? Int64.min, r = rhs.delta ?? Int64.min
                 if l != r { return l > r }
-                return lhs.currentSize == rhs.currentSize ? lhs.id < rhs.id : lhs.currentSize > rhs.currentSize
-            case .deltaAscending:
+            case .usage(.deltaAscending):
                 let l = lhs.delta ?? Int64.max, r = rhs.delta ?? Int64.max
                 if l != r { return l < r }
-                return lhs.currentSize == rhs.currentSize ? lhs.id < rhs.id : lhs.currentSize > rhs.currentSize
+            case .growthRateAscending, .growthRateDescending:
+                switch (lhs.growthRate, rhs.growthRate) {
+                case let (.ratio(left), .ratio(right)):
+                    if left != right { return effectiveSort == .growthRateAscending ? left < right : left > right }
+                case (.ratio, _), (.new, .unavailable): return true
+                case (_, .ratio), (.unavailable, .new): return false
+                case (.new, .new), (.unavailable, .unavailable): break
+                }
             }
+            return lhs.currentSize == rhs.currentSize ? lhs.id < rhs.id : lhs.currentSize > rhs.currentSize
         }
     }
 

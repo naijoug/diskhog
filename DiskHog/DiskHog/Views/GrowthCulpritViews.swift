@@ -2,6 +2,28 @@ import SwiftUI
 import Charts
 import AppKit
 
+enum CulpritColumns {
+    static let spacing: CGFloat = 8
+    static let size: CGFloat = 76
+    static let delta: CGFloat = 98
+    static let rate: CGFloat = 80
+    static let actions: CGFloat = 52
+}
+
+private extension CulpritGrowthRate {
+    var displayText: String {
+        switch self {
+        case .new: return "新增"
+        case .unavailable: return "—"
+        case .ratio(let ratio):
+            let style: FloatingPointFormatStyle<Double>.Percent = .percent.precision(.fractionLength(0...1))
+            let sign = ratio > 0 ? "+" : (ratio < 0 ? "−" : "")
+            let magnitude = abs(ratio)
+            return sign + magnitude.formatted(magnitude >= 10_000 ? style.notation(.scientific) : style)
+        }
+    }
+}
+
 struct CulpritRowButton: View {
     let culprit: SpaceCulprit
     let abbreviatedHotspot: String
@@ -43,9 +65,11 @@ struct CulpritRowButton: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
+        let rateText = culprit.growthRate.displayText
+        let streakText = culprit.growthStreak >= 2 ? "，连续 \(culprit.growthStreak) 次增长" : ""
+        ZStack(alignment: .trailing) {
             Button(action: action) {
-                HStack(spacing: 12) {
+                HStack(spacing: CulpritColumns.spacing) {
                     CulpritIconView(culprit: culprit, size: 34)
                         .accessibilityHidden(true)
 
@@ -54,6 +78,8 @@ struct CulpritRowButton: View {
                             Text(culprit.name)
                                 .font(.system(size: 13.5, weight: .semibold))
                                 .lineLimit(1)
+                                .truncationMode(.middle)
+                                .layoutPriority(1)
                             Text(culprit.category.shortTitle)
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(culprit.category.color)
@@ -95,7 +121,7 @@ struct CulpritRowButton: View {
                             .truncationMode(.middle)
                     }
 
-                    Spacer(minLength: 10)
+                    Spacer(minLength: 0)
 
                     // Relative size mini bar + Byte count
                     VStack(alignment: .trailing, spacing: 5) {
@@ -114,6 +140,8 @@ struct CulpritRowButton: View {
                         .frame(width: 64, height: 4)
                         .accessibilityHidden(true)
                     }
+                    .lineLimit(1)
+                    .frame(width: CulpritColumns.size, alignment: .trailing)
 
                     // Delta Pill Badge
                     Text(deltaText)
@@ -123,16 +151,29 @@ struct CulpritRowButton: View {
                         .padding(.horizontal, 9)
                         .padding(.vertical, 4)
                         .background(deltaBackground, in: Capsule())
-                        .frame(width: 104, alignment: .trailing)
+                        .lineLimit(1)
+                        .frame(width: CulpritColumns.delta, alignment: .trailing)
+
+                    Text(rateText)
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(width: CulpritColumns.rate, alignment: .trailing)
 
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
+                        .frame(width: CulpritColumns.actions, alignment: .trailing)
+                        .opacity(isHovered && !culprit.primaryHotspotPath.isEmpty ? 0 : 1)
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("\(culprit.name)，\(culprit.category.title)")
+            .accessibilityValue("大小 \(growthBytes(culprit.currentSize))，变化 \(deltaText)，增长率 \(rateText)\(streakText)，\(subtitlePathText)")
+            .accessibilityHint("查看 \(culprit.locations.count) 处关联目录的详情")
             .modifier(OptionalAccessibilityID(id: accessibilityID))
 
             if isHovered && !culprit.primaryHotspotPath.isEmpty {
@@ -180,6 +221,15 @@ struct UsageDetailView: View {
     let onRevealInTree: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
+    private var dailyChangeText: String {
+        guard let daily = report.dailyChange(for: culprit) else { return "—" }
+        if let bytes = Int64(exactly: daily.rounded()) {
+            return (bytes == 0 ? growthBytes(0) : growthDelta(bytes)) + "/日"
+        }
+        let exabytes = abs(daily) / 1e18
+        return (daily > 0 ? "+" : "−") + exabytes.formatted(.number.precision(.fractionLength(0...1))) + " EB/日"
+    }
+
     var body: some View {
         let points = report.historyPoints(for: culprit)
         let delta = culprit.delta
@@ -194,6 +244,8 @@ struct UsageDetailView: View {
                     HStack(spacing: 8) {
                         Text(culprit.name)
                             .font(.title2.bold())
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         Text(culprit.category.title)
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(culprit.category.color)
@@ -207,16 +259,28 @@ struct UsageDetailView: View {
                             .monospacedDigit()
                         Text("·")
                             .foregroundStyle(.secondary)
-                        Text(delta.map(growthDelta) ?? "首次基准")
+                        Text("周期变化 \(delta.map(growthDelta) ?? "—")")
                             .font(.callout.weight(.semibold))
                             .foregroundStyle((delta ?? 0) > 0 ? Color.orange : ((delta ?? 0) < 0 ? Color.green : Color.secondary))
                             .monospacedDigit()
+                            .accessibilityIdentifier("growthDetailPeriodChange")
+                        Text("·").foregroundStyle(.secondary)
+                        Text("日均变化 \(dailyChangeText)")
+                            .font(.callout.weight(.semibold))
+                            .monospacedDigit()
+                            .accessibilityIdentifier("growthDetailDailyChange")
+                    }
+                    HStack(spacing: 8) {
+                        if let baseline = report.baseline {
+                            Text("\(baseline.date.formatted(date: .abbreviated, time: .shortened)) → \(report.current.date.formatted(date: .abbreviated, time: .shortened))")
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("growthDetailComparisonDates")
+                        }
                         if culprit.growthStreak >= 2 {
-                            Text("· 连续 \(culprit.growthStreak) 次增长")
-                                .font(.callout.weight(.medium))
-                                .foregroundStyle(.orange)
+                            Text("连续 \(culprit.growthStreak) 次增长").foregroundStyle(.orange)
                         }
                     }
+                    .font(.caption)
                 }
 
                 Spacer()

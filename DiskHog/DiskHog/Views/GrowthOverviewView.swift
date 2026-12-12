@@ -11,9 +11,16 @@ struct GrowthOverview: View {
     @State private var chartDays = 30
     @State private var selectedCategory: SpaceCategory? = nil
     @State private var changeFilter: ChangeFilter = .increased
-    @State private var columnSort: UsageColumnSort = .deltaDescending
+    @State private var columnSort: OverviewColumnSort = .usage(.deltaDescending)
     @State private var search = ""
-    @State private var selectedCulprit: SpaceCulprit?
+    @State private var selectedCulpritID: SpaceCulprit.ID?
+
+    private var detailSelection: Binding<SpaceCulprit?> {
+        Binding(get: {
+            guard let selectedCulpritID else { return nil }
+            return insights.report?.culprits.first { $0.id == selectedCulpritID }
+        }, set: { selectedCulpritID = $0?.id })
+    }
 
     private func computeTimeline(volumeID: String?) -> [DiskSnapshot] {
         let effectiveDays: Int
@@ -53,15 +60,22 @@ struct GrowthOverview: View {
             VStack(alignment: .leading, spacing: 14) {
                 // Status Banners
                 if let message = recording.errorMessage {
-                    HStack(spacing: 10) {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .accessibilityHidden(true)
-                        Text(message)
-                            .font(.callout)
-                            .foregroundStyle(.orange)
-                            .textSelection(.enabled)
-                        Spacer()
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .accessibilityHidden(true)
+                            Text(message)
+                                .font(.callout)
+                                .foregroundStyle(.orange)
+                                .textSelection(.enabled)
+                                .accessibilityIdentifier("growthError")
+                            Spacer()
+                        }
+                        if let diagnostics = recording.errorDiagnostics {
+                            ScanFailureDetails(diagnostics: diagnostics)
+                                .id(diagnostics.taskID)
+                        }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 9)
@@ -73,7 +87,6 @@ struct GrowthOverview: View {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(Color.orange.opacity(0.25), lineWidth: 1)
                     )
-                    .accessibilityIdentifier("growthError")
                 }
 
                 if !recording.settings.loginEnabled {
@@ -122,7 +135,7 @@ struct GrowthOverview: View {
                     let filteredRows = report.filteredCulprits(
                         category: selectedCategory,
                         filter: changeFilter,
-                        sort: columnSort,
+                        overviewSort: columnSort,
                         search: search
                     )
 
@@ -348,10 +361,12 @@ struct GrowthOverview: View {
                                 .frame(minWidth: 160, maxWidth: 260)
                             }
                             .onChange(of: changeFilter) { newFilter in
-                                columnSort = UsageColumnSort.recommended(for: newFilter, hasBaseline: report.baseline != nil)
+                                columnSort = .usage(.recommended(for: newFilter, hasBaseline: report.baseline != nil))
                             }
 
                             Divider().opacity(0.6)
+
+                            rankingHeader(count: filteredRows.count, hasBaseline: report.baseline != nil)
 
                             if filteredRows.isEmpty {
                                 VStack(spacing: 10) {
@@ -365,7 +380,7 @@ struct GrowthOverview: View {
                                     if changeFilter != .all {
                                         Button("显示全部项目") {
                                             changeFilter = .all
-                                            columnSort = .sizeDescending
+                                            columnSort = .usage(.sizeDescending)
                                         }
                                         .buttonStyle(.bordered)
                                         .controlSize(.small)
@@ -374,37 +389,6 @@ struct GrowthOverview: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 28)
                             } else {
-                                // Slim Clickable Column Header Bar
-                                HStack(spacing: 10) {
-                                    Text("共 \(filteredRows.count) 项")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                        .monospacedDigit()
-                                    Spacer(minLength: 8)
-                                    UsageColumnHeaderButton(
-                                        title: "大小",
-                                        isActive: columnSort.isSizeColumn,
-                                        isAscending: columnSort.isAscending,
-                                        width: 76,
-                                        tooltip: "点击按当前占用大小排序（再次点击切换升降序）"
-                                    ) {
-                                        columnSort.toggleSize()
-                                    }
-                                    UsageColumnHeaderButton(
-                                        title: "变化",
-                                        isActive: columnSort.isDeltaColumn,
-                                        isAscending: columnSort.isAscending,
-                                        width: 104,
-                                        tooltip: "点击按本周期变化量排序（↓ 增加最多优先 / ↑ 减少最多优先）"
-                                    ) {
-                                        columnSort.toggleDelta()
-                                    }
-                                    Spacer()
-                                        .frame(width: 18)
-                                }
-                                .padding(.horizontal, 12)
-                                .padding(.bottom, 2)
-
                                 LazyVStack(spacing: 2) {
                                     ForEach(Array(filteredRows.prefix(120))) { culprit in
                                         CulpritRowButton(
@@ -416,7 +400,7 @@ struct GrowthOverview: View {
                                                 onRevealInTree(culprit.primaryHotspotPath)
                                             },
                                             action: {
-                                                selectedCulprit = culprit
+                                                selectedCulpritID = culprit.id
                                             }
                                         )
                                     }
@@ -486,18 +470,53 @@ struct GrowthOverview: View {
             }
             .padding(20)
         }
-        .sheet(item: $selectedCulprit) { culprit in
+        .sheet(item: detailSelection) { culprit in
             if let report {
                 UsageDetailView(
                     culprit: culprit,
                     report: report,
                     onRevealInTree: { path in
-                        selectedCulprit = nil
+                        selectedCulpritID = nil
                         onRevealInTree(path)
                     }
                 )
             }
         }
+        .onChange(of: report.map { $0.baseline != nil }) { hasBaseline in
+            if hasBaseline == false { columnSort = .usage(.sizeDescending) }
+        }
+    }
+
+    private func rankingHeader(count: Int, hasBaseline: Bool) -> some View {
+        let active = columnSort.resolved(hasBaseline: hasBaseline)
+        func header(_ title: String, _ id: String, width: CGFloat, descending: OverviewColumnSort,
+                    ascending: OverviewColumnSort, tooltip: String) -> some View {
+            let isActive = active == ascending || active == descending
+            return UsageColumnHeaderButton(title: title, isActive: isActive, isAscending: active == ascending,
+                                           width: width, tooltip: tooltip) {
+                columnSort = active == descending ? ascending : descending
+            }
+            .accessibilityValue(isActive ? (active == ascending ? "升序" : "降序") : "未排序")
+            .accessibilityIdentifier(id)
+        }
+        return HStack(spacing: CulpritColumns.spacing) {
+            Text("共 \(count) 项")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+            Spacer(minLength: 0)
+            header("大小", "growthSortSize", width: CulpritColumns.size, descending: .usage(.sizeDescending),
+                   ascending: .usage(.sizeAscending), tooltip: "按当前占用大小排序")
+            header("变化", "growthSortDelta", width: CulpritColumns.delta, descending: .usage(.deltaDescending),
+                   ascending: .usage(.deltaAscending), tooltip: "按本周期变化量排序")
+                .disabled(!hasBaseline)
+            header("增长率", "growthSortRate", width: CulpritColumns.rate, descending: .growthRateDescending,
+                   ascending: .growthRateAscending, tooltip: "按相对基准的增长百分比排序")
+                .disabled(!hasBaseline)
+            Color.clear.frame(width: CulpritColumns.actions, height: 1)
+        }
+        .padding(.horizontal, 12)
+        .padding(.bottom, 2)
     }
 
     private func overviewCards(latest: VolumeCapacity, report: SpaceInsightsReport?) -> some View {
@@ -721,6 +740,82 @@ struct GrowthOverview: View {
                 }
                 Spacer(minLength: 0)
             }
+        }
+    }
+}
+
+private struct ScanFailureDetails: View {
+    let diagnostics: ScanDiagnostics
+    @State private var expanded = false
+
+    var body: some View {
+        ScanDisclosure(title: "查看本次扫描明细", expanded: $expanded) {
+            VStack(alignment: .leading, spacing: 8) {
+                let source = diagnostics.source == .manual ? "手动扫描" : "自动记录"
+                Text("\(source) · \(diagnostics.startedAt.formatted(date: .abbreviated, time: .standard)) · \(diagnostics.phase.rawValue)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(diagnostics.roots.indices, id: \.self) { index in
+                    ScanRootDetail(root: diagnostics.roots[index])
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 4)
+        }
+        .font(.callout)
+    }
+}
+
+private struct ScanRootDetail: View {
+    let root: ScanRootDiagnostic
+    @State private var expanded = false
+
+    var body: some View {
+        switch root.status {
+        case let .partial(paths):
+            ScanDisclosure(title: "\(root.path) · 部分读取（\(paths.count) 项）", expanded: $expanded) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 4) {
+                        ForEach(paths.indices, id: \.self) { index in
+                            Text(verbatim: paths[index])
+                                .textSelection(.enabled)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 160)
+            }
+        case let .failed(message):
+            ScanDisclosure(title: "\(root.path) · 读取失败", expanded: $expanded) {
+                Text(verbatim: message).textSelection(.enabled)
+            }
+        case .pending: rootLabel("未开始")
+        case .scanning: rootLabel("扫描中")
+        case .completed: rootLabel("已完成")
+        case .cancelled: rootLabel("已取消")
+        }
+    }
+
+    private func rootLabel(_ state: String) -> some View {
+        Text("\(root.path) · \(state)").textSelection(.enabled)
+    }
+}
+
+private struct ScanDisclosure<Content: View>: View {
+    let title: String
+    @Binding var expanded: Bool
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                expanded.toggle()
+            } label: {
+                Label(title, systemImage: expanded ? "chevron.down" : "chevron.right")
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "已展开" : "已折叠")
+            if expanded { content().padding(.leading, 16) }
         }
     }
 }

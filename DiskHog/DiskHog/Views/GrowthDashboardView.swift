@@ -635,20 +635,53 @@ struct MenuRecordingSummary: View {
 
 /// Deterministic samples use the same production views, storage and comparison code.
 enum GrowthSampleData {
+    /// Exercise the normal capture and error presentation without reading the user's disk.
+    @MainActor static func makePartialScan(storage: any SnapshotStoring) -> SnapshotScheduler {
+        let roots = ["/Users/demo", "/Applications", "/Library"].map { URL(fileURLWithPath: $0) }
+        let scanner = PartialScanSample()
+        return SnapshotScheduler(storageService: storage, scanService: scanner,
+                                 permissionManager: SamplePermission(),
+                                 captureService: UsageCaptureService(scanner: scanner, home: roots[0], roots: roots))
+    }
+
+    private final class SamplePermission: PermissionManaging {
+        func hasFullDiskAccess() -> Bool { true }
+        func isFirstLaunch() -> Bool { false }
+        func markFirstLaunchCompleted() {}
+    }
+
+    private final class PartialScanSample: DiskScanService {
+        override func scanDirectoryWithReport(
+            at url: URL, maxDepth: Int, hotspotMaxDepth: Int?, hotspotMinSize: Int64,
+            includeFiles: Bool, useCache: Bool
+        ) async throws -> DiskScanReport {
+            let item = DiskItem(name: url.lastPathComponent, path: url, size: 0,
+                                isDirectory: true, lastModified: Date())
+            let skipped = url.path == "/Applications" ? (1...4).map { "/Applications/Sample-\($0).app" } : []
+            return DiskScanReport(item: item, skippedPaths: skipped)
+        }
+    }
+
     @MainActor static func seed(_ storage: any SnapshotStoring) {
         for day in [-2, -1, 0] {
             let date = Calendar.current.date(byAdding: .day, value: day, to: Date())!
             let size = Int64(5 + day) * 1_000_000_000
             let path = "/Users/demo/Library/Containers/com.example.editor"
+            let cachePath = "/Users/demo/Library/Containers/com.example.cache"
+            let cacheSize: Int64 = [50_000_000, 100_000_000, 200_000_000][day + 2]
             let entries = [
                 UsageEntry(id: "application:com.example.editor", name: "示例编辑器", kind: .application,
                            size: size, locations: [.init(path: path, size: size, reason: "应用标识匹配 · Containers")]),
                 UsageEntry(id: "directory:" + path, name: "com.example.editor", kind: .directory,
-                           size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+                           size: size, locations: [.init(path: path, size: size, reason: "目录汇总")]),
+                UsageEntry(id: "application:com.example.cache", name: "示例缓存", kind: .application,
+                           size: cacheSize, locations: [.init(path: cachePath, size: cacheSize, reason: "应用标识匹配 · Containers")]),
+                UsageEntry(id: "directory:" + cachePath, name: "com.example.cache", kind: .directory,
+                           size: cacheSize, locations: [.init(path: cachePath, size: cacheSize, reason: "目录汇总")])
             ]
             let analysis = UsageAnalysis(version: 1, volumeID: "demo", scope: ["/Users/demo", "/Applications", "/Library"],
                                          metric: "logical-bytes-v1-depth5", startedAt: date, entries: entries)
-            try? storage.saveSnapshot(DiskSnapshot(date: date, totalSize: 512_000_000_000, availableSize: 180_000_000_000 - size,
+            try? storage.saveSnapshot(DiskSnapshot(date: date, totalSize: 512_000_000_000, availableSize: 180_000_000_000 - size - cacheSize,
                                                    topItems: [], source: .automatic, analysis: analysis))
         }
     }

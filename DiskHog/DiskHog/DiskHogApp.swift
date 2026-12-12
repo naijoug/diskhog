@@ -30,7 +30,13 @@ struct AppDependencies {
         let scanner = DiskScanService()
         let growth = ProcessInfo.processInfo.arguments.contains("--ui-testing-growth")
         if growth && !AppEnvironment.usesEmptyStatistics { GrowthSampleData.seed(storage) }
-        let recording = growth ? SnapshotScheduler(storageService: storage, scanService: scanner) : nil
+        let recording: SnapshotScheduler?
+        if growth && ProcessInfo.processInfo.arguments.contains("--ui-testing-partial-scan") {
+            recording = GrowthSampleData.makePartialScan(storage: storage)
+            recording?.scanNow()
+        } else {
+            recording = growth ? SnapshotScheduler(storageService: storage, scanService: scanner) : nil
+        }
         if let recording { Task { await recording.reloadHistory() } }
         var free: Int64 = 200_000_000_000
         let capacity = VolumeCapacityMonitor {
@@ -269,7 +275,8 @@ private final class AppWindowController {
         )
         if ProcessInfo.processInfo.arguments.contains("--ui-testing-growth") ||
             ProcessInfo.processInfo.arguments.contains("--open-analysis") {
-            window.setContentSize(NSSize(width: 960, height: 760))
+            let narrow = AppEnvironment.isUITesting && ProcessInfo.processInfo.arguments.contains("--ui-testing-minimum-width")
+            window.setContentSize(NSSize(width: narrow ? 780 : 960, height: 760))
         }
         window.makeKeyAndOrderFront(nil)
         NSApplication.shared.activate(ignoringOtherApps: true)
