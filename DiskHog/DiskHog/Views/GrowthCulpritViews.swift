@@ -66,7 +66,8 @@ struct CulpritRowButton: View {
 
     var body: some View {
         let rateText = culprit.growthRate.displayText
-        let streakText = culprit.growthStreak >= 2 ? "，连续 \(culprit.growthStreak) 次增长" : ""
+        let isSpike = culprit.recentGrowth?.pattern == .spike
+        let streakText = isSpike ? "，近期突增" : culprit.growthStreak >= 2 ? "，连续 \(culprit.growthStreak) 次增长" : ""
         ZStack(alignment: .trailing) {
             Button(action: action) {
                 HStack(spacing: CulpritColumns.spacing) {
@@ -88,7 +89,16 @@ struct CulpritRowButton: View {
                                 .padding(.vertical, 1.5)
                                 .background(culprit.category.color.opacity(0.12), in: Capsule())
                                 .help(culprit.category.detailDescription)
-                            if culprit.growthStreak >= 2 {
+                            if isSpike {
+                                Label("突增", systemImage: "bolt.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .lineLimit(1)
+                                    .foregroundStyle(Color.purple)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1.5)
+                                    .background(Color.purple.opacity(0.14), in: Capsule())
+                                    .help(ChangeFilter.spike.tooltip(isTree: false))
+                            } else if culprit.growthStreak >= 2 {
                                 HStack(spacing: 2) {
                                     Image(systemName: "flame.fill")
                                         .font(.system(size: 9))
@@ -100,7 +110,7 @@ struct CulpritRowButton: View {
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 1.5)
                                 .background(Color.orange.opacity(0.14), in: Capsule())
-                                .help("最近连续 \(culprit.growthStreak) 次有效记录持续增长（每次 ≥ 5 MB）")
+                                .help("最近连续 \(culprit.growthStreak) 次有效记录持续增长（每次 ≥ 5 MiB）")
                             }
                             if culprit.locations.count > 1 {
                                 Text("\(culprit.locations.count)处")
@@ -299,9 +309,14 @@ struct UsageDetailView: View {
 
             // Chart Card
             VStack(alignment: .leading, spacing: 8) {
-                Text(report.window == .pinned ? "操作前后占用" : "历史占用趋势")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(report.window == .pinned ? "操作前后占用" : "历史占用趋势")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    if report.window != .pinned {
+                        RecentGrowthSummary(trend: culprit.recentGrowth)
+                    }
+                }
 
                 if report.window == .pinned {
                     let maximum = max(points.map(\.1).max() ?? 0, 1)
@@ -487,6 +502,49 @@ struct UsageDetailView: View {
                 AxisGridLine()
                 AxisValueLabel(format: .dateTime.month(.twoDigits).day(.twoDigits))
             }
+        }
+    }
+}
+
+private struct RecentGrowthSummary: View {
+    let trend: RecentGrowth?
+
+    private var tint: Color {
+        switch trend?.pattern {
+        case .spike: return .purple
+        case .growing: return .orange
+        case .shrinking: return .green
+        default: return .secondary
+        }
+    }
+
+    var body: some View {
+        if let trend {
+            Text(trend.pattern.rawValue)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(tint.opacity(0.12), in: Capsule())
+                .accessibilityIdentifier("growthPattern")
+            Text("近 \(trend.sampleCount) 次 · 净变 \(growthDelta(trend.netChange))")
+                .font(.caption)
+                .monospacedDigit()
+            GrowthInfoHint(text: "按当前记录和此前连续日期的自动记录判断，最多 7 次。每次增减至少 5 MiB 视为持续增长或缩小，最高与最低相差不足 5 MiB 视为稳定。优先识别突增，其余为波动。\n" + ChangeFilter.spike.tooltip(isTree: false))
+            Spacer(minLength: 0)
+            if trend.peakChange > 0 {
+                let from = trend.peakStart.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
+                let to = trend.peakEnd.formatted(.dateTime.month(.twoDigits).day(.twoDigits))
+                Text("最大增量 \(from) → \(to)  \(growthDelta(trend.peakChange))")
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .accessibilityIdentifier("growthPeakInterval")
+            }
+        } else {
+            Text("需至少 4 个连续记录日的可比数据才能判断近期变化")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("growthPatternInsufficient")
         }
     }
 }

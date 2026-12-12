@@ -972,6 +972,90 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertEqual(coordinator.report?.scannedNetDelta, 30)
     }
 
+    func testRecentPatternsUseActualRangeAndSingleIntervalShare() throws {
+        let mib: Int64 = 1024 * 1024
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        func trend(_ values: [Int64?]) -> RecentGrowth? {
+            let dates = values.indices.map { date.addingTimeInterval(Double($0) * 86_400) }
+            return RecentGrowth(dates: dates[...], sizes: values.map { $0.map { $0 * mib } })
+        }
+        XCTAssertNil(trend([1, 100, 100]))
+        XCTAssertNil(trend([1, 100, nil, 200, 200, 200]))
+        XCTAssertEqual(trend([10, 15, 20, 25])?.pattern, .growing)
+        XCTAssertEqual(trend([25, 20, 15, 10])?.pattern, .shrinking)
+        XCTAssertEqual(trend([10, 12, 9, 13])?.pattern, .stable)
+        XCTAssertEqual(trend([10, 13, 16, 19])?.pattern, .fluctuating)
+        XCTAssertEqual(trend([10, 100, 5, 10])?.pattern, .fluctuating)
+        XCTAssertEqual(trend([10, 10, 59, 59])?.pattern, .fluctuating)
+        XCTAssertEqual(trend([0, 15, 84, 100])?.pattern, .growing)
+        let spike = try XCTUnwrap(trend([nil, 0, 15, 85, 100]))
+        XCTAssertEqual(spike.pattern, .spike)
+        XCTAssertEqual(spike.sampleCount, 4)
+        XCTAssertEqual(spike.netChange, 100 * mib)
+        XCTAssertEqual(spike.peakChange, 70 * mib)
+        XCTAssertEqual(spike.peakStart, date.addingTimeInterval(2 * 86_400))
+        XCTAssertEqual(spike.peakEnd, date.addingTimeInterval(3 * 86_400))
+    }
+
+    func testSpikeFilterUsesRecentHistoryEvenWhenSelectedPeriodIsFlat() throws {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        func sample(_ day: Int) -> DiskSnapshot {
+            growthSnapshot(date.addingTimeInterval(Double(day) * 86_400), [
+                "Build": day >= 8 ? 900_000_000 : 100_000_000,
+                "Other": Int64(day + 1) * 100_000_000
+            ])
+        }
+        let history = (0...9).map(sample)
+        let today = sample(10)
+        for window in [ComparisonWindow.previousRecord, .days7, .custom(history[0].id)] {
+            let report = SpaceAttributionEngine.makeReport(current: today, window: window,
+                                                           history: history.reversed(), installedApplications: [])
+            let rows = report.filteredCulprits(category: .workspace, filter: .spike,
+                                               sort: .deltaDescending, search: "bui")
+            XCTAssertEqual(rows.map(\.name), ["Build"])
+            let build = try XCTUnwrap(rows.first)
+            XCTAssertEqual(build.recentGrowth?.sampleCount, 7)
+            XCTAssertEqual(build.recentGrowth?.peakStart, history[7].date)
+            XCTAssertEqual(build.recentGrowth?.peakEnd, history[8].date)
+            XCTAssertEqual(build.delta, window == .previousRecord ? 0 : 800_000_000)
+            XCTAssertEqual(report.culprits.first { $0.name == "Other" }?.recentGrowth?.pattern, .growing)
+            XCTAssertTrue(report.filteredCulprits(category: nil, filter: .spike,
+                                                  sort: .sizeDescending, search: "Other").isEmpty)
+        }
+        var manual = history[8]
+        manual.source = .manual
+        let broken = SpaceAttributionEngine.makeReport(current: today, window: .previousRecord,
+            history: Array(history.prefix(8)) + [manual, history[9]], installedApplications: [])
+        XCTAssertTrue(broken.culprits.allSatisfy { $0.recentGrowth == nil })
+    }
+
+    func testUnavailableShallowHistoryCannotManufactureSpikesOrStreaks() throws {
+        let date = Date(timeIntervalSince1970: 1_760_000_000)
+        let key = "directory:" + home.path + "/Build"
+        let records = (0...3).map { day in
+            growthSnapshot(date.addingTimeInterval(Double(day) * 86_400),
+                           ["Build": day >= 2 ? 1_000_000_000 : 10_000_000])
+        }
+        let summaries = records.dropLast().map { $0.summarized() }
+        var sizes = Dictionary(uniqueKeysWithValues: records.dropLast().map {
+            ($0.id, StorageService.extractShallowEntrySizes(from: $0))
+        })
+        func report() -> SpaceInsightsReport {
+            SpaceAttributionEngine.makeReport(current: records[3], baseline: records[2], window: .previousRecord,
+                comparableSnapshots: summaries, shallowHistorySizes: sizes, installedApplications: [])
+        }
+        XCTAssertEqual(report().culprits.first?.recentGrowth?.pattern, .spike)
+        sizes[records[1].id] = nil
+        let missing = report()
+        let row = try XCTUnwrap(missing.culprits.first)
+        XCTAssertNil(row.recentGrowth)
+        XCTAssertEqual(missing.historyPoints(for: row).map(\.1), [10_000_000, 1_000_000_000, 1_000_000_000])
+        sizes[records[1].id] = [key: 0]
+        XCTAssertEqual(report().culprits.first?.recentGrowth?.pattern, .spike)
+        sizes[records[2].id] = nil
+        XCTAssertEqual(report().culprits.first?.growthStreak, 0)
+    }
+
     func testGrowthRateAndDailyChangeFollowSelectedAggregateBaseline() throws {
         let date = Date(timeIntervalSince1970: 1_760_000_000)
         let cache = "Library/Caches/" + app.bundleID
@@ -1188,6 +1272,7 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertEqual(culprit.delta, 60_000_000)
         XCTAssertEqual(culprit.growthStreak, 3)
         XCTAssertEqual(hydratedReport.historyPoints(for: culprit).map(\.1), [100_000_000, 130_000_000, 170_000_000, 230_000_000])
+        XCTAssertEqual(culprit.recentGrowth?.pattern, .growing)
         XCTAssertEqual(hydratedReport.directoryNodeCount, 6)
         XCTAssertEqual(hydratedReport.allDirectoryNodes.count, 6)
 

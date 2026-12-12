@@ -370,6 +370,30 @@ extension DiskHogUITests {
         XCTAssertFalse(delta.exists)
     }
 
+    func testRecentSpikeFilterFindsEarlierJumpWithFlatLatestComparison() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-growth-projects",
+                        "--ui-testing-minimum-width"])
+        waitForMainWindow()
+        app.buttons["上次"].firstMatch.click()
+        app.scrollViews.firstMatch.swipeUp()
+        let spike = app.buttons["近期突增"]
+        XCTAssertTrue(spike.waitForExistence(timeout: 5))
+        spike.click()
+        let build = app.buttons["growthRow.Build"]
+        XCTAssertTrue(build.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["growthRow.Xcode 构建与设备支持"].exists)
+        XCTAssertTrue((build.value as? String)?.contains("近期突增") == true)
+        build.click()
+        XCTAssertTrue(element("growthPattern").waitForExistence(timeout: 5))
+        let peak = element("growthPeakInterval")
+        XCTAssertTrue(peak.label.contains("+3") || (peak.value as? String)?.contains("+3") == true)
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "Recent growth and largest increase"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.buttons["完成"].click()
+    }
+
     func testProjectHistoryForecastAndGrowthWatch() throws {
         relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-growth-projects"])
         waitForMainWindow()
@@ -378,6 +402,7 @@ extension DiskHogUITests {
         XCTAssertTrue(app.buttons["growthExportCSV"].isEnabled)
         app.buttons["growthRow.Xcode 构建与设备支持"].click()
         XCTAssertTrue(app.staticTexts["Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(element("growthPattern").exists)
         XCTAssertTrue(app.staticTexts["Client"].exists)
         app.buttons["watch.owner:tool:xcode"].click()
         app.buttons["saveGrowthWatch"].click()
@@ -408,6 +433,7 @@ extension DiskHogUITests {
         cache.click()
         let daily = app.staticTexts["growthDetailDailyChange"]
         XCTAssertTrue(daily.waitForExistence(timeout: 5))
+        XCTAssertTrue(element("growthPatternInsufficient").exists)
         XCTAssertTrue(daily.label.contains("100") || (daily.value as? String)?.contains("100") == true)
         app.buttons["完成"].click()
         app.scrollViews.firstMatch.swipeDown()

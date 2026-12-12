@@ -40,6 +40,8 @@ The former disk-usage and statistics screens below are retained for legacy previ
 
 For an explicit same-day comparison, `SpaceInsightsCoordinator` reads one complete snapshot by ID before pinning it. It owns that record only for the open analysis window, so replacement of `latest_manual.json` cannot erase the starting measurement. `ComparisonWindow.pinned` checks identity, time order and measurement compatibility independently of the automatic history list. The report cache distinguishes comparison modes even when baseline IDs coincide. Clearing the pin or closing the window releases it. Missing detail during loading produces a retryable error.
 
+`SpaceAttributionEngine` builds one series per ranked item for the chart, growth streak and `RecentGrowth` classification. `StorageService.includesInShallowIndex` defines which directory keys the historical index covers. Missing index data and unmeasured deep paths yield a missing observation. The chart omits those points, and the recent pattern stops at a gap. This work uses the existing in-memory series without additional snapshot reads or changes to persisted JSON.
+
 ### Presentation (Legacy Screens)
 
 - `Views/ContentView.swift`

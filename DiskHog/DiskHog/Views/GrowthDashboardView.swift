@@ -808,7 +808,8 @@ enum GrowthSampleData {
             let bytes = Int64(day + 1) * 1_000_000_000
             let sizes = [xcode: bytes + 3_000_000_000, root: bytes + 3_000_000_000,
                          root + "/Demo-abc": bytes, root + "/Client-xyz": 2_000_000_000,
-                         root + "/Caches": 1_000_000_000]
+                         root + "/Caches": 1_000_000_000,
+                         home + "/Build": day >= 9 ? 4_000_000_000 : 1_000_000_000]
             let entries = sizes.map { path, size in
                 UsageEntry(id: "directory:" + path, name: URL(fileURLWithPath: path).lastPathComponent,
                            kind: .directory, size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])

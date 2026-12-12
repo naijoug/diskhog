@@ -308,57 +308,54 @@ enum SpaceAttributionEngine {
             claimTree(root)
         }
 
-        // 3. Build SpaceCulprit list & compute multi-day growth streaks.
-        let streakSnapshots = Array(comparableSnapshots.suffix(6)) + [current]
-        let fullHistorySnapshots = comparableSnapshots + [current]
-        let historyDates = fullHistorySnapshots.map(\.date)
-        let streakThreshold: Int64 = 5 * 1024 * 1024
-
-        func entrySize(in snapshot: DiskSnapshot, forID entryID: String) -> Int64 {
-            if snapshot.isSummaryOnly {
-                return shallowHistorySizes[snapshot.id]?[entryID] ?? 0
-            }
-            return snapshot.analysis?.entrySize(forID: entryID) ?? 0
+        // Streaks count successive observations. Pattern classification additionally
+        // requires consecutive calendar days, even across daylight saving changes.
+        let historyDates = comparableSnapshots.map(\.date) + [current.date]
+        let calendar = Calendar.current
+        var start = historyDates.count - 1
+        while start > 0 && historyDates.count - start < RecentGrowth.maxSamples {
+            let day = calendar.startOfDay(for: historyDates[start])
+            guard let previousDay = calendar.date(byAdding: .day, value: -1, to: day),
+                  calendar.isDate(historyDates[start - 1], inSameDayAs: previousDay) else { break }
+            start -= 1
         }
+        let recentDates = historyDates[start...]
 
-        func culpritSize(in snapshot: DiskSnapshot, culpritID: String, locations: [SpaceCulpritLocation]) -> Int64? {
-            guard snapshot.analysis != nil else { return nil }
-            var total: Int64 = 0
-            for location in locations {
-                total += entrySize(in: snapshot, forID: "directory:" + location.path)
+        func historySeries(id: String, locations: [SpaceCulpritLocation], currentSize: Int64) -> [Int64?] {
+            let paths = locations.map { location in
+                let path = location.path
+                let depth = containingRoot(for: path, sortedRoots: scopeRoots).map { relativeDepth(of: path, under: $0) }
+                return (key: "directory:" + path, indexed: StorageService.includesInShallowIndex(path, roots: scopeRoots),
+                        fullyScanned: (depth ?? 0) <= 5)
             }
-            if total == 0 {
-                total = entrySize(in: snapshot, forID: culpritID)
-            }
-            return total
-        }
-
-        func computeStreak(culpritID: String, locations: [SpaceCulpritLocation]) -> Int {
-            guard streakSnapshots.count >= 2 else { return 0 }
-            var sizes: [Int64] = []
-            sizes.reserveCapacity(streakSnapshots.count)
-            for snap in streakSnapshots {
-                guard let measured = culpritSize(in: snap, culpritID: culpritID, locations: locations) else {
-                    return 0
+            var series: [Int64?] = comparableSnapshots.map { snapshot -> Int64? in
+                guard let analysis = snapshot.analysis else { return nil }
+                let shallow = shallowHistorySizes[snapshot.id]
+                if snapshot.isSummaryOnly && shallow == nil { return nil }
+                var total: Int64 = 0
+                for path in paths {
+                    if snapshot.isSummaryOnly {
+                        // A missing key only implies zero inside the index's coverage.
+                        guard path.indexed else { return nil }
+                        total += shallow?[path.key] ?? 0
+                    } else if let size = analysis.recordedSize(forID: path.key) {
+                        total += size
+                    } else if !path.fullyScanned {
+                        return nil
+                    }
                 }
-                sizes.append(measured)
+                if total > 0 { return total }
+                return snapshot.isSummaryOnly ? shallow?[id] ?? 0 : analysis.entrySize(forID: id)
             }
-            var streak = 0
-            for idx in stride(from: sizes.count - 1, through: 1, by: -1) {
-                if sizes[idx] - sizes[idx - 1] >= streakThreshold {
-                    streak += 1
-                } else {
-                    break
-                }
-            }
-            return streak
+            series.append(currentSize)
+            return series
         }
 
         var culprits: [SpaceCulprit] = []
         culprits.reserveCapacity(accumulators.count)
         var categorySizeMap: [SpaceCategory: Int64] = [:]
         var categoryPrevMap: [SpaceCategory: Int64] = [:]
-        var culpritSeriesByID: [String: [Int64]] = [:]
+        var culpritSeriesByID: [String: [Int64?]] = [:]
         culpritSeriesByID.reserveCapacity(accumulators.count)
 
         for (id, acc) in accumulators {
@@ -377,11 +374,12 @@ enum SpaceAttributionEngine {
                 return sortedLocations.max(by: { $0.currentSize < $1.currentSize })
             }()
 
-            let streak = computeStreak(culpritID: id, locations: sortedLocations)
-            var series: [Int64] = []
-            series.reserveCapacity(fullHistorySnapshots.count)
-            for snapshot in fullHistorySnapshots {
-                series.append(culpritSize(in: snapshot, culpritID: id, locations: sortedLocations) ?? 0)
+            let series = historySeries(id: id, locations: sortedLocations, currentSize: totalSize)
+            var streak = 0
+            for i in series.indices.dropFirst().suffix(6).reversed() {
+                guard let size = series[i], let prior = series[i - 1],
+                      size - prior >= RecentGrowth.significant else { break }
+                streak += 1
             }
             culpritSeriesByID[id] = series
             let culprit = SpaceCulprit(
@@ -401,7 +399,8 @@ enum SpaceAttributionEngine {
                     childrenByParent: childrenByParent,
                     current: analysis, sizes: currentDirSizes,
                     baseline: baseline?.analysis, previousSizes: prevDirSizes
-                ) : []
+                ) : [],
+                recentGrowth: window == .pinned ? nil : RecentGrowth(dates: recentDates, sizes: series)
             )
             culprits.append(culprit)
             categorySizeMap[acc.category, default: 0] += totalSize

@@ -17,6 +17,21 @@ Automatic recording is enabled for the running app by default. The user must ena
 
 The pinned comparison uses the latest complete result. A failed or canceled scan leaves the last successful result in place, so check both timestamps. A change in volume, scan roots, analysis version or measurement method prevents comparison with the pin. The app waits for a compatible later record and disables comparison export in the meantime. The pin creates no additional file and has no effect on automatic baselines, alerts or the capacity timeline.
 
+### Recent growth patterns
+
+Open an item in **空间排行** to see its recent net change and the two measurements surrounding its largest positive jump. The lightning bolt (**近期突增**) filters the overview to items whose growth was concentrated in one interval. The ranking columns and CSV still compare the selected pair, so a recent spike can have zero change since yesterday.
+
+The analysis uses the displayed record and up to six earlier comparable automatic records on consecutive local calendar days. A manual preview can be the endpoint. Missing days or unavailable measurements break the run. With fewer than four readings, the chart remains available and the detail explains the missing evidence. Pinned comparisons show only their two measurements.
+
+| Pattern | Rule, in evaluation order |
+| --- | --- |
+| 近期突增 | Net growth is at least 50 MiB and one interval accounts for at least 70% of all positive changes. |
+| 基本稳定 | The difference between the highest and lowest measurements is under 5 MiB. |
+| 持续增长 / 持续缩小 | Every step gains or loses at least 5 MiB in the same direction. |
+| 波动 | Other measured sequences. |
+
+The flame filter counts successive increases of at least 5 MiB across available observations. A streak can span missing days. The pattern classifier requires consecutive days and uses the latest interval in a tie for the largest gain.
+
 ### Using growth reports
 
 - **增长提醒** — Click a bell in an application or tool detail, or on a directory row. Set the net increase in decimal MB. Each successful automatic save compares against the immediately preceding automatic record. Manual scans, first records and incompatible pairs cannot trigger a watch. Below level five, a missing baseline directory may have been too small to record, so it cannot justify a growth alert. The toolbar bell lists each watch and its latest hit. The app keeps these locally across launches. System notifications are opt-in.

@@ -133,6 +133,7 @@ enum ChangeFilter: String, CaseIterable, Identifiable, Sendable {
     case increased
     case decreased
     case streak
+    case spike
 
     var id: String { rawValue }
 
@@ -142,6 +143,7 @@ enum ChangeFilter: String, CaseIterable, Identifiable, Sendable {
         case .increased: return "arrow.up.right"
         case .decreased: return "arrow.down.right"
         case .streak: return "flame.fill"
+        case .spike: return "bolt.fill"
         }
     }
 
@@ -151,6 +153,7 @@ enum ChangeFilter: String, CaseIterable, Identifiable, Sendable {
         case .increased: return "空间增加"
         case .decreased: return "空间减少"
         case .streak: return "连续增加"
+        case .spike: return "近期突增"
         }
     }
 
@@ -168,6 +171,8 @@ enum ChangeFilter: String, CaseIterable, Identifiable, Sendable {
                 : "仅看相比基准体积减少 (−) 的项目"
         case .streak:
             return "仅看连续 ≥ 2 次有效记录持续增加的项目"
+        case .spike:
+            return "最近 4 至 7 个连续记录日中，净增至少 50 MiB，且一次增量占全部增量的 70% 以上。与所选基准无关。"
         }
     }
 }
@@ -202,7 +207,7 @@ enum UsageColumnSort: Equatable, Sendable {
         guard hasBaseline else { return .sizeDescending }
         switch filter {
         case .all: return .sizeDescending
-        case .increased, .streak: return .deltaDescending
+        case .increased, .streak, .spike: return .deltaDescending
         case .decreased: return .deltaAscending
         }
     }
@@ -261,6 +266,71 @@ struct DerivedDataProject: Identifiable, Equatable, Sendable {
     let sources: [Source]
 }
 
+/// A recent pattern describes the measured series, independently of the two
+/// records selected for the period delta. Missing measurements break the run.
+struct RecentGrowth: Equatable, Sendable {
+    enum Pattern: String, Sendable {
+        case growing = "持续增长"
+        case spike = "近期突增"
+        case stable = "基本稳定"
+        case shrinking = "持续缩小"
+        case fluctuating = "波动"
+    }
+
+    static let significant: Int64 = 5 * 1024 * 1024
+    static let maxSamples = 7
+    let pattern: Pattern
+    let sampleCount: Int
+    let netChange: Int64
+    let peakStart: Date
+    let peakEnd: Date
+    let peakChange: Int64
+
+    /// The engine computes the consecutive calendar-day suffix once per report.
+    init?(dates: ArraySlice<Date>, sizes: [Int64?]) {
+        guard dates.count >= 4, dates.count <= Self.maxSamples,
+              dates.endIndex == sizes.count, let end = dates.indices.last,
+              let latest = sizes[end], latest >= 0 else { return nil }
+        var first = end
+        var increases = 0, decreases = 0
+        var positiveBytes = 0.0
+        var peakIndex = end
+        var peak: Int64 = 0
+        var minimum = latest, maximum = latest
+        for i in dates.indices.dropLast().reversed() {
+            guard let value = sizes[i], value >= 0, let next = sizes[i + 1] else { break }
+            let change = next - value
+            first = i
+            minimum = min(minimum, value)
+            maximum = max(maximum, value)
+            if change >= Self.significant { increases += 1 }
+            if change <= -Self.significant { decreases += 1 }
+            if change > 0 { positiveBytes += Double(change) }
+            if change > peak {
+                peak = change
+                peakIndex = i + 1
+            }
+        }
+        guard end - first >= 3, let start = sizes[first] else { return nil }
+        sampleCount = end - first + 1
+        netChange = latest - start
+        peakStart = dates[peakIndex - 1]
+        peakEnd = dates[peakIndex]
+        peakChange = peak
+        if netChange >= 50 * 1024 * 1024 && Double(peak) >= positiveBytes * 0.7 {
+            pattern = .spike
+        } else if maximum - minimum < Self.significant {
+            pattern = .stable
+        } else if increases == sampleCount - 1 {
+            pattern = .growing
+        } else if decreases == sampleCount - 1 {
+            pattern = .shrinking
+        } else {
+            pattern = .fluctuating
+        }
+    }
+}
+
 struct SpaceCulprit: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
@@ -275,6 +345,7 @@ struct SpaceCulprit: Identifiable, Equatable, Sendable {
     let primaryHotspotDelta: Int64?
     let locations: [SpaceCulpritLocation]
     var derivedDataProjects: [DerivedDataProject] = []
+    var recentGrowth: RecentGrowth?
 
     // Attribution can carry forward a location's current bytes when its baseline depth is unknown.
     fileprivate var measuredDelta: Int64? {
@@ -333,7 +404,7 @@ struct SpaceInsightsReport: Sendable {
     let rootNodes: [DirectoryDeltaNode]
     let directoryNodeCount: Int
     let historyDates: [Date]
-    let culpritSeriesByID: [String: [Int64]]
+    let culpritSeriesByID: [String: [Int64?]]
 
     var allDirectoryNodes: [DirectoryDeltaNode] {
         var flattened: [DirectoryDeltaNode] = []
@@ -393,9 +464,11 @@ struct SpaceInsightsReport: Sendable {
                     }
             }
         }
-        if baseline != nil {
+        if filter == .spike {
+            base = base.filter { $0.recentGrowth?.pattern == .spike }
+        } else if baseline != nil {
             switch filter {
-            case .all:
+            case .all, .spike:
                 break
             case .increased:
                 base = base.filter { ($0.delta ?? 0) > 0 }
@@ -497,7 +570,7 @@ struct SpaceInsightsReport: Sendable {
                         passesFilter = (node.totalDelta ?? 0) > 0
                     case .decreased:
                         passesFilter = (node.totalDelta ?? 0) < 0
-                    case .all, .streak:
+                    case .all, .streak, .spike:
                         passesFilter = true
                     }
                 }
@@ -527,7 +600,7 @@ struct SpaceInsightsReport: Sendable {
                 switch filter {
                 case .increased: return delta >= threshold
                 case .decreased: return delta <= -threshold
-                case .all, .streak: return abs(delta) >= threshold
+                case .all, .streak, .spike: return abs(delta) >= threshold
                 }
             }
             func visit(_ node: DirectoryDeltaNode) -> Bool {
@@ -579,7 +652,9 @@ struct SpaceInsightsReport: Sendable {
             return [(baseline.date, before), latest]
         }
         if let series = culpritSeriesByID[culprit.id], series.count == historyDates.count {
-            return Array(zip(historyDates, series))
+            return zip(historyDates, series).compactMap { date, size in
+                size.map { (date, $0) }
+            }
         }
         let snapshots = comparableSnapshots + [current]
         return snapshots.map { snapshot in

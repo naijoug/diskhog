@@ -494,17 +494,18 @@ class StorageService: SnapshotStoring {
                     continue
                 }
                 let normalized = SpaceAttributionEngine.normalizePath(rawPath)
-                if let containingRoot = Self.containingRoot(for: normalized, sortedRoots: sortedRoots) {
-                    let depth = Self.relativeDepth(of: normalized, under: containingRoot)
-                    if depth <= 3 || (depth == 4 && (normalized.contains("/Library/Application Support/") || normalized.contains("/Library/Caches/"))) {
-                        sizes["directory:" + normalized] = entry.size
-                    }
-                } else {
-                    sizes[entry.id] = entry.size
+                if includesInShallowIndex(normalized, roots: sortedRoots) {
+                    sizes["directory:" + normalized] = entry.size
                 }
             }
         }
         return sizes
+    }
+
+    static func includesInShallowIndex(_ path: String, roots: [String]) -> Bool {
+        guard let root = containingRoot(for: path, sortedRoots: roots) else { return true }
+        let depth = relativeDepth(of: path, under: root)
+        return depth <= 3 || (depth == 4 && (path.contains("/Library/Application Support/") || path.contains("/Library/Caches/")))
     }
 
     private static func containingRoot(for path: String, sortedRoots: [String]) -> String? {

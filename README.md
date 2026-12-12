@@ -98,6 +98,7 @@ See [Automatic Updates and Signed Releases](DiskHog/docs/AUTO_UPDATES.md) for ve
 ## Runtime Notes
 
 - The menu bar opens a resizable **空间变化** window with daily trends, growth rankings by bytes or percentage, daily change per entry, and expandable details for failed scans.
+- Use the lightning bolt in **空间排行** to find recent spikes, including items that have since stopped growing. Open a row to see its recent pattern and the dates of its largest increase. [How growth patterns work](DiskHog/docs/DAILY_RECORDING.md#recent-growth-patterns)
 - Use the bell to watch an application or directory between automatic records. The overview can export all matching rows to CSV and estimate when free space will reach a selected threshold. Xcode details group DerivedData by project, and directory rows show each child's share of its parent.
 - Enable **登录时启动 DiskHog** in Settings for unattended recording after login. The running menu bar app checks at launch, wake/session activity, and date changes; closing the analysis window leaves recording active, while quitting stops it.
 - A complete automatic scan establishes one baseline per local day. Manual scans update a separate latest record. Cancellation, lost permission or incomplete scans do not create history.

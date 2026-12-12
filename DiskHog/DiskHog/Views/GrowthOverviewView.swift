@@ -360,7 +360,8 @@ struct GrowthOverview: View {
                                 ChangeFilterBar(
                                     filter: $changeFilter,
                                     includesStreak: true,
-                                    isTree: false
+                                    isTree: false,
+                                    includesSpike: report.window != .pinned
                                 )
 
                                 Spacer(minLength: 8)
@@ -392,7 +393,9 @@ struct GrowthOverview: View {
                                         .font(.system(size: 26))
                                         .foregroundStyle(.secondary)
                                         .accessibilityHidden(true)
-                                    Text("当前筛选条件下没有匹配项目。可切换查看全部或调整对比基准。")
+                                    Text(changeFilter == .spike
+                                         ? "未找到近期突增的项目。需要至少 4 个连续记录日，且满足突增条件。"
+                                         : "当前筛选条件下没有匹配项目。可切换查看全部或调整对比基准。")
                                         .font(.callout)
                                         .foregroundStyle(.secondary)
                                     if changeFilter != .all {
@@ -499,6 +502,9 @@ struct GrowthOverview: View {
                     }
                 )
             }
+        }
+        .onChange(of: report?.window) { window in
+            if window == .pinned && changeFilter == .spike { changeFilter = .all }
         }
         .onChange(of: report.map { $0.baseline != nil }) { hasBaseline in
             if hasBaseline == false { columnSort = .usage(.sizeDescending) }

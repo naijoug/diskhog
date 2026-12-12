@@ -240,6 +240,10 @@ struct UsageAnalysis: Codable, Equatable {
     }
 
     func entrySize(forID id: String) -> Int64 {
+        recordedSize(forID: id) ?? 0
+    }
+
+    func recordedSize(forID id: String) -> Int64? {
         var low = 0
         var high = entries.count - 1
         while low <= high {
@@ -253,7 +257,7 @@ struct UsageAnalysis: Codable, Equatable {
                 high = mid - 1
             }
         }
-        return entries.first { $0.id == id }?.size ?? 0
+        return entries.first { $0.id == id }?.size
     }
 }
 

@@ -231,9 +231,13 @@ struct ChangeFilterBar: View {
     @Binding var filter: ChangeFilter
     let includesStreak: Bool
     let isTree: Bool
+    var includesSpike = false
 
     private var options: [ChangeFilter] {
-        includesStreak ? [.all, .increased, .decreased, .streak] : [.all, .increased, .decreased]
+        var items: [ChangeFilter] = [.all, .increased, .decreased]
+        if includesStreak { items.append(.streak) }
+        if includesSpike { items.append(.spike) }
+        return items
     }
 
     var body: some View {
@@ -264,6 +268,7 @@ private struct ChangeFilterIconButton: View {
         switch item {
         case .all: return .accentColor
         case .increased, .streak: return .orange
+        case .spike: return .purple
         case .decreased: return .green
         }
     }
@@ -272,6 +277,7 @@ private struct ChangeFilterIconButton: View {
         switch item {
         case .all: return isHovered ? .primary : .secondary
         case .increased, .streak: return isHovered ? .orange : Color.orange.opacity(0.82)
+        case .spike: return isHovered ? .purple : Color.purple.opacity(0.82)
         case .decreased: return isHovered ? .green : Color.green.opacity(0.82)
         }
     }
