@@ -74,9 +74,10 @@ Creates a DMG installer package. It signs the DMG when `DEVELOPER_ID_APPLICATION
 ```
 
 #### notarize-and-staple.sh
-Submits a signed DMG to Apple notarization, verifies the returned status is `Accepted`, staples the ticket, validates it, and runs Gatekeeper validation. If Apple rejects the submission, the script fetches and prints the notary log before exiting:
+Submits a signed app or DMG to Apple, checks for `Accepted`, staples and validates the ticket, and runs Gatekeeper. If Apple rejects the submission, the script attempts to save `notary.log.json` to the reported evidence folder. To submit a signed DMG separately, run the following from the repository root.
 ```bash
-./DiskHog/scripts/notarize-and-staple.sh ./DiskHog/DiskHog-1.1.0.dmg
+version=$(plutil -extract CFBundleShortVersionString raw DiskHog/build/Build/Products/Release/DiskHog.app/Contents/Info.plist)
+./DiskHog/scripts/notarize-and-staple.sh "./DiskHog/DiskHog-$version.dmg"
 ```
 
 #### build-and-package.sh
@@ -138,7 +139,8 @@ export NOTARY_PROFILE="DiskHogNotary"
 Final Gatekeeper check:
 
 ```bash
-spctl -a -vv -t open --context context:primary-signature ./DiskHog/DiskHog-1.1.0.dmg
+version=$(plutil -extract CFBundleShortVersionString raw DiskHog/build/Build/Products/Release/DiskHog.app/Contents/Info.plist)
+spctl -a -vv -t open --context context:primary-signature "./DiskHog/DiskHog-$version.dmg"
 ```
 
 Expected distribution result: `accepted` with `source=Notarized Developer ID`.
@@ -189,11 +191,11 @@ Before distributing DiskHog:
 - [ ] Application launches successfully, including `./DiskHog/scripts/smoke-launch.sh`
 - [ ] All features work as expected
 - [ ] Permissions are properly requested
-- [ ] DMG is created successfully at `./DiskHog/DiskHog-1.1.0.dmg`
+- [ ] DMG is created successfully at `./DiskHog/DiskHog-<version>.dmg`
 - [ ] DMG installs correctly on clean system
 - [ ] Application is code signed (for distribution)
 - [ ] Application is notarized (for distribution outside App Store)
-- [ ] Version number is updated in Info.plist
+- [ ] The built Info.plist matches the app target's marketing version and build number
 - [ ] Release notes are prepared
 
 ### Optimization Settings in Xcode
