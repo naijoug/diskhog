@@ -194,10 +194,13 @@ struct UsageAnalysis: Codable, Equatable {
     let metric: String
     let startedAt: Date
     let entries: [UsageEntry]
+    /// Direct DerivedData directory path → WorkspacePath. Sizes live in entries.
+    /// nil means project evidence wasn't collected. An empty map is a measured capture.
+    let derivedDataWorkspaces: [String: String]?
     var isSummaryOnly: Bool = false
 
     private enum CodingKeys: String, CodingKey {
-        case version, volumeID, scope, metric, startedAt, entries
+        case version, volumeID, scope, metric, startedAt, entries, derivedDataWorkspaces
     }
 
     init(
@@ -207,6 +210,7 @@ struct UsageAnalysis: Codable, Equatable {
         metric: String,
         startedAt: Date,
         entries: [UsageEntry],
+        derivedDataWorkspaces: [String: String]? = nil,
         isSummaryOnly: Bool = false
     ) {
         self.version = version
@@ -215,6 +219,7 @@ struct UsageAnalysis: Codable, Equatable {
         self.metric = metric
         self.startedAt = startedAt
         self.entries = entries
+        self.derivedDataWorkspaces = derivedDataWorkspaces
         self.isSummaryOnly = isSummaryOnly
     }
 

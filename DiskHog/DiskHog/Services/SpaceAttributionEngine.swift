@@ -186,27 +186,14 @@ enum SpaceAttributionEngine {
             }
         }
 
-        // Compute baseline max relative depth per root so newly materialized depth 6-8 hotspots don't invent fake deltas.
-        var baselineMaxRelativeDepth: [String: Int] = [:]
-        if baseline != nil {
-            for path in prevDirSizes.keys {
-                if let root = containingRoot(for: path, sortedRoots: scopeRoots) {
-                    let rel = relativeDepth(of: path, under: root)
-                    if rel > (baselineMaxRelativeDepth[root] ?? 0) {
-                        baselineMaxRelativeDepth[root] = rel
-                    }
-                }
-            }
-        }
-
         func previousSize(for path: String) -> Int64? {
             guard baseline != nil else { return nil }
             if let existing = prevDirSizes[path] { return existing }
-            if let root = containingRoot(for: path, sortedRoots: scopeRoots) {
-                let maxDepth = max(5, baselineMaxRelativeDepth[root] ?? 5)
-                if relativeDepth(of: path, under: root) > maxDepth {
-                    return nil
-                }
+            // Beyond level five only large hotspots are retained. A recorded
+            // sibling does not establish that this path was empty.
+            if let root = containingRoot(for: path, sortedRoots: scopeRoots),
+               relativeDepth(of: path, under: root) > 5 {
+                return nil
             }
             return 0
         }
@@ -408,7 +395,13 @@ enum SpaceAttributionEngine {
                 growthStreak: streak,
                 primaryHotspotPath: primaryLocation?.hotspotPath ?? sortedLocations.first?.path ?? "",
                 primaryHotspotDelta: primaryLocation?.hotspotDelta ?? primaryLocation?.delta,
-                locations: sortedLocations
+                locations: sortedLocations,
+                derivedDataProjects: id == "tool:xcode" ? derivedDataProjects(
+                    root: homePath + UsageAnalysisService.derivedDataSuffix,
+                    childrenByParent: childrenByParent,
+                    current: analysis, sizes: currentDirSizes,
+                    baseline: baseline?.analysis, previousSizes: prevDirSizes
+                ) : []
             )
             culprits.append(culprit)
             categorySizeMap[acc.category, default: 0] += totalSize
@@ -485,6 +478,67 @@ enum SpaceAttributionEngine {
             historyDates: historyDates,
             culpritSeriesByID: culpritSeriesByID
         )
+    }
+
+    /// A breakdown of an already claimed subtree. Only depth-five directories are
+    /// disjoint measurements. Deeper hotspot entries are already in their totals.
+    private static func derivedDataProjects(
+        root: String, childrenByParent: [String: [String]],
+        current: UsageAnalysis, sizes: [String: Int64],
+        baseline: UsageAnalysis?, previousSizes: [String: Int64]
+    ) -> [DerivedDataProject] {
+        guard let workspaces = current.derivedDataWorkspaces else { return [] }
+        let previousWorkspaces = baseline?.derivedDataWorkspaces
+        let comparable = previousWorkspaces != nil && baseline.map { current.isComparable(to: $0) } == true
+
+        struct Group {
+            var size: Int64 = 0
+            var previous: Int64 = 0
+            var sources: [DerivedDataProject.Source] = []
+        }
+        var groups: [String?: Group] = [:]
+        var uncertain = Set<String?>()
+        var direct = sizes[root] ?? 0
+        var previousDirect = comparable ? previousSizes[root] ?? 0 : 0
+
+        func add(_ path: String, size: Int64?, previous: Int64?) {
+            let owner = size == nil ? previousWorkspaces?[path] : workspaces[path]
+            if size != nil, previous != nil, owner != previousWorkspaces?[path] {
+                // A metadata change on an existing directory isn't measured growth.
+                uncertain.insert(owner)
+                uncertain.insert(previousWorkspaces?[path])
+            }
+            groups[owner, default: Group()].size += size ?? 0
+            groups[owner, default: Group()].previous += previous ?? 0
+            groups[owner, default: Group()].sources.append(.init(
+                path: path, isDirectFiles: path == root, isRemoved: size == nil
+            ))
+        }
+
+        for path in childrenByParent[root] ?? [] {
+            let size = sizes[path]
+            let previous = comparable ? previousSizes[path] : nil
+            guard size != nil || previous != nil else { continue }
+            direct -= size ?? 0
+            previousDirect -= previous ?? 0
+            add(path, size: size, previous: previous)
+        }
+        // Files immediately under DerivedData are included in its total but have no directory row.
+        if direct > 0 || previousDirect > 0 {
+            add(root, size: direct > 0 ? direct : nil, previous: previousDirect > 0 ? previousDirect : nil)
+        }
+
+        return groups.map { owner, group in
+            DerivedDataProject(
+                workspacePath: owner, currentSize: group.size,
+                previousSize: comparable && !uncertain.contains(owner) ? group.previous : nil,
+                sources: group.sources.sorted { $0.path < $1.path }
+            )
+        }.sorted {
+            if ($0.delta ?? 0) != ($1.delta ?? 0) { return ($0.delta ?? 0) > ($1.delta ?? 0) }
+            if $0.currentSize != $1.currentSize { return $0.currentSize > $1.currentSize }
+            return $0.id < $1.id
+        }
     }
 
     static func normalizePath(_ path: String) -> String {

@@ -331,6 +331,22 @@ final class DiskHogReleaseAcceptanceTests: XCTestCase {
 }
 
 extension DiskHogUITests {
+    func testProjectHistoryForecastAndGrowthWatch() throws {
+        relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-growth-projects"])
+        waitForMainWindow()
+        XCTAssertTrue(element("capacityForecastStatus").waitForExistence(timeout: 5))
+        app.scrollViews.firstMatch.swipeUp()
+        XCTAssertTrue(app.buttons["growthExportCSV"].isEnabled)
+        app.buttons["growthRow.Xcode 构建与设备支持"].click()
+        XCTAssertTrue(app.staticTexts["Demo"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Client"].exists)
+        app.buttons["watch.owner:tool:xcode"].click()
+        app.buttons["saveGrowthWatch"].click()
+        app.buttons["完成"].click()
+        app.buttons["growthInbox"].click()
+        XCTAssertTrue(app.buttons["watch.owner:tool:xcode"].waitForExistence(timeout: 5))
+    }
+
     func testGrowthRateSortAndDailyChangeUseSelectedBaseline() throws {
         relaunch(with: ["--ui-testing", "--ui-testing-growth", "--ui-testing-minimum-width"])
         waitForMainWindow()

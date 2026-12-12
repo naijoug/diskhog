@@ -228,6 +228,30 @@ struct SpaceCulpritLocation: Equatable, Identifiable, Sendable {
     let hotspotDelta: Int64?
 }
 
+struct DerivedDataProject: Identifiable, Equatable, Sendable {
+    struct Source: Identifiable, Equatable, Sendable {
+        var id: String { path }
+        let path: String
+        let isDirectFiles: Bool
+        let isRemoved: Bool
+    }
+
+    let workspacePath: String?
+    var id: String { workspacePath ?? "unknown" }
+    var name: String {
+        guard let workspacePath else { return "未识别项目" }
+        let file = (workspacePath as NSString).lastPathComponent
+        if file.hasSuffix(".xcodeproj") || file.hasSuffix(".xcworkspace") {
+            return (file as NSString).deletingPathExtension
+        }
+        return file
+    }
+    let currentSize: Int64
+    let previousSize: Int64?
+    var delta: Int64? { previousSize.map { currentSize - $0 } }
+    let sources: [Source]
+}
+
 struct SpaceCulprit: Identifiable, Equatable, Sendable {
     let id: String
     let name: String
@@ -241,6 +265,7 @@ struct SpaceCulprit: Identifiable, Equatable, Sendable {
     let primaryHotspotPath: String
     let primaryHotspotDelta: Int64?
     let locations: [SpaceCulpritLocation]
+    var derivedDataProjects: [DerivedDataProject] = []
 
     // Attribution can carry forward a location's current bytes when its baseline depth is unknown.
     fileprivate var measuredDelta: Int64? {
