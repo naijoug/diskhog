@@ -51,3 +51,21 @@ Subscribe, reopen, remove OK
 check_directory.log  92ff75a0706fb49242b9c45ac78a6d50fdaf29f2d8b6c4b8166dc56453ba3934
 Directory OK
 ```
+
+## Integrated UI rerun · 2026-12-12
+
+The same Swift source and project files passed a fresh Debug build for testing. The following three cases passed on the native macOS runner with zero failures in 50.26 seconds. The growth-rate test also covers the earlier P0 test interruption. A separate accessibility check opened and cancelled the CSV save sheet and confirmed the directory subscription appeared in the inbox.
+
+```bash
+xcodebuild test-without-building -project DiskHog/DiskHog.xcodeproj -scheme DiskHog \
+  -destination 'platform=macOS,arch=arm64' -parallel-testing-enabled NO \
+  -only-testing:DiskHogUITests/DiskHogUITests/testGrowthRateSortAndDailyChangeUseSelectedBaseline \
+  -only-testing:DiskHogUITests/DiskHogUITests/testGrowthDirectoryAndRecordingSettings \
+  -only-testing:DiskHogUITests/DiskHogUITests/testProjectHistoryForecastAndGrowthWatch
+```
+
+```text
+UI rerun SHA-256  c6b790f919e3ef3c4ce6bd366e4d0eb31e6fce90973145ce1185e8da2dcb76b2
+Executed 3 tests, with 0 failures (0 unexpected) in 50.256 (50.264) seconds
+** TEST EXECUTE SUCCEEDED **
+```
