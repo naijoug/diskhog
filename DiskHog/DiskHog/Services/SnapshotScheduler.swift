@@ -53,6 +53,7 @@ class SnapshotScheduler: ObservableObject {
         clearRetryBackoff()
         status = "扫描范围已更新，请点击“重新扫描目录”"
     }
+    let growthAlerts: GrowthAlerts
     let settings: RecordingSettings
     private let captureService: UsageCaptureService?
     private let defaults: UserDefaults?
@@ -226,6 +227,7 @@ class SnapshotScheduler: ObservableObject {
         self.includesUserCaches = userCaches
         captureService?.includesUserCaches = userCaches
         self.defaults = defaults
+        self.growthAlerts = GrowthAlerts(defaults: defaults)
         self.observesActivity = observesActivity
         self.now = now
         self.settings = settings ?? RecordingSettings()
@@ -431,6 +433,9 @@ class SnapshotScheduler: ObservableObject {
             setPhase(result.cleanupWarning == nil ? .saved : .cleanup, taskID: taskID)
             setError(result.cleanupWarning.map { "记录已保存，但旧记录清理失败：" + $0 }, taskID: taskID)
             Logger.shared.info("每日快照创建成功")
+            if !manual && !Task.isCancelled {
+                await growthAlerts.evaluate(saved: snapshot, history: result.history, storage: storageService)
+            }
 
         } catch {
             guard snapshotTaskID == taskID else { return }

@@ -1,10 +1,30 @@
 import SwiftUI
 import AppKit
 
-private struct VisibleDirectoryTreeRow: Identifiable {
+struct VisibleDirectoryTreeRow: Identifiable {
     var id: String { node.path }
     let node: DirectoryDeltaNode
-    let parentSize: Int64
+    let parentSize: Int64?
+
+    var parentShare: Double? {
+        guard let parentSize, parentSize > 0 else { return nil }
+        return min(1, max(0, Double(node.currentSize) / Double(parentSize)))
+    }
+
+    // Search returns a flat list. Recover parents from the full tree in one pass,
+    // keeping only the sizes needed for displayed matches.
+    static func searchRows(_ matches: ArraySlice<DirectoryDeltaNode>, in roots: [DirectoryDeltaNode]) -> [Self] {
+        let paths = Set(matches.map(\.path))
+        var sizes: [String: Int64] = [:]
+        func visit(_ parent: DirectoryDeltaNode) {
+            for child in parent.children {
+                if paths.contains(child.path) { sizes[child.path] = parent.currentSize }
+                if !child.children.isEmpty { visit(child) }
+            }
+        }
+        for root in roots { visit(root) }
+        return matches.map { Self(node: $0, parentSize: sizes[$0.path]) }
+    }
 }
 
 struct GrowthDirectoryBrowser: View {
@@ -21,27 +41,25 @@ struct GrowthDirectoryBrowser: View {
 
     private func flattenVisible(
         nodes: [DirectoryDeltaNode],
-        parentSize: Int64,
         report: SpaceInsightsReport,
         limit: Int = 500
     ) -> ([VisibleDirectoryTreeRow], Bool) {
         var result: [VisibleDirectoryTreeRow] = []
         var truncated = false
-        func visit(_ list: [DirectoryDeltaNode], pSize: Int64) {
+        func visit(_ list: [DirectoryDeltaNode], parentSize: Int64?) {
             let sorted = report.sortedTreeNodes(list, sort: columnSort)
             for node in sorted {
                 if result.count >= limit {
                     truncated = true
                     return
                 }
-                result.append(VisibleDirectoryTreeRow(node: node, parentSize: max(1, pSize)))
+                result.append(VisibleDirectoryTreeRow(node: node, parentSize: parentSize))
                 if expandedPaths.contains(node.path), !node.children.isEmpty {
-                    visit(node.children, pSize: max(1, node.currentSize))
+                    visit(node.children, parentSize: node.currentSize)
                 }
             }
         }
-        let rootMax = max(1, nodes.map(\.currentSize).max() ?? 1)
-        visit(nodes, pSize: rootMax)
+        visit(nodes, parentSize: nil)
         return (result, truncated)
     }
 
@@ -168,6 +186,12 @@ struct GrowthDirectoryBrowser: View {
 
                         Spacer(minLength: 8)
 
+                        Text("占父目录")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 68)
+                            .help("以父目录当前占用为基数，不受搜索或筛选影响")
+
                         UsageColumnHeaderButton(
                             title: "大小",
                             isActive: columnSort.isSizeColumn,
@@ -189,7 +213,7 @@ struct GrowthDirectoryBrowser: View {
                         }
 
                         Spacer()
-                            .frame(width: search.isEmpty ? 26 : 52)
+                            .frame(width: search.isEmpty ? 52 : 78)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -221,13 +245,12 @@ struct GrowthDirectoryBrowser: View {
                                     } else {
                                         let (visibleRows, truncated) = flattenVisible(
                                             nodes: activeRoots,
-                                            parentSize: report.scannedCurrentTotal,
                                             report: report
                                         )
                                         ForEach(visibleRows) { item in
                                             DirectoryTreeRowView(
                                                 node: item.node,
-                                                parentSize: item.parentSize,
+                                                parentShare: item.parentShare,
                                                 isExpanded: expandedPaths.contains(item.node.path),
                                                 isHighlighted: highlightedPath == item.node.path,
                                                 showFullPath: false,
@@ -256,11 +279,12 @@ struct GrowthDirectoryBrowser: View {
                                         .foregroundStyle(.secondary)
                                         .padding(.vertical, 36)
                                 } else {
-                                    let maxMatchSize = max(1, searchMatches.map(\.currentSize).max() ?? 1)
-                                    ForEach(Array(searchMatches.prefix(300))) { node in
+                                    let rows = VisibleDirectoryTreeRow.searchRows(searchMatches.prefix(300), in: report.rootNodes)
+                                    ForEach(rows) { item in
+                                        let node = item.node
                                         DirectoryTreeRowView(
                                             node: node,
-                                            parentSize: maxMatchSize,
+                                            parentShare: item.parentShare,
                                             isExpanded: false,
                                             isHighlighted: false,
                                             showFullPath: true,
@@ -341,7 +365,7 @@ struct GrowthDirectoryBrowser: View {
 
 private struct DirectoryTreeRowView: View {
     let node: DirectoryDeltaNode
-    let parentSize: Int64
+    let parentShare: Double?
     let isExpanded: Bool
     let isHighlighted: Bool
     let showFullPath: Bool
@@ -351,10 +375,6 @@ private struct DirectoryTreeRowView: View {
     @State private var isHovered = false
 
     private var hasChildren: Bool { !node.children.isEmpty }
-    private var ratio: Double {
-        guard parentSize > 0 else { return 0 }
-        return min(1.0, max(0.0, Double(node.currentSize) / Double(parentSize)))
-    }
     private var deltaForeground: Color {
         guard let d = node.totalDelta else { return .secondary }
         if d > 0 { return .orange }
@@ -433,22 +453,31 @@ private struct DirectoryTreeRowView: View {
 
             Spacer(minLength: 8)
 
-            // Share bar + Size
-            VStack(alignment: .trailing, spacing: 4) {
-                Text(growthBytes(node.currentSize))
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                GeometryReader { geo in
-                    ZStack(alignment: .trailing) {
-                        Capsule().fill(Color.primary.opacity(0.08))
-                        Capsule()
-                            .fill(folderColor.opacity(0.70))
-                            .frame(width: max(3, geo.size.width * ratio))
-                    }
+            VStack(spacing: 3) {
+                if let parentShare {
+                    let percent = parentShare > 0 && parentShare < 0.001
+                        ? "<0.1%" : parentShare.formatted(.percent.precision(.fractionLength(0...1)))
+                    Text(percent)
+                        .font(.caption)
+                        .monospacedDigit()
+                        .accessibilityLabel("占父目录")
+                        .accessibilityValue(percent)
+                        .accessibilityIdentifier("growthDirectoryShare.\(node.path)")
+                    Capsule()
+                        .fill(Color.primary.opacity(0.10))
+                        .frame(width: 56, height: 4)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(folderColor).frame(width: 56 * parentShare)
+                        }
+                        .accessibilityHidden(true)
                 }
-                .frame(width: 56, height: 3.5)
-                .accessibilityHidden(true)
             }
+            .frame(width: 68)
+
+            Text(growthBytes(node.currentSize))
+                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .frame(width: 76, alignment: .trailing)
 
             // Delta Pill
             Text(node.totalDelta.map(growthDelta) ?? "深层")
@@ -461,6 +490,7 @@ private struct DirectoryTreeRowView: View {
                 .frame(width: 96, alignment: .trailing)
 
             HStack(spacing: 4) {
+                GrowthWatchButton(target: .directory(node.path), name: node.name)
                 if let onLocateInTree {
                     Button(action: onLocateInTree) {
                         Image(systemName: "list.bullet.indent")

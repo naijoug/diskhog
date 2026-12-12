@@ -10,10 +10,33 @@ struct InstalledApplication: Sendable {
 /// Attribution only consumes disjoint subtrees; directory rows are a separate, hierarchical view.
 struct UsageAnalysisService {
     static let version = 1
+    static let derivedDataSuffix = "/Library/Developer/Xcode/DerivedData"
+
+    /// Best-effort metadata only. Never follow links inside DerivedData or open the workspace.
+    private static func workspacePath(in directory: String, relativeTo root: Int32) -> String? {
+        struct Info: Decodable {
+            let WorkspacePath: String
+        }
+        let fd = openat(root, directory + "/info.plist", O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW_ANY)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        var metadata = stat()
+        guard fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG,
+              (1...65536).contains(metadata.st_size) else { return nil }
+        let length = Int(metadata.st_size)
+        var data = Data(count: length)
+        let count = data.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, length) }
+        guard count == length,
+              let path = try? PropertyListDecoder().decode(Info.self, from: data).WorkspacePath,
+              path.hasPrefix("/"), path != "/", !path.contains("\0") else { return nil }
+        return path
+    }
 
     static func analyze(items: [DiskItem], applications: [InstalledApplication], home: URL,
                         scope: [String], volumeID: String, startedAt: Date, metric: String = "logical-bytes-v1-depth5") -> UsageAnalysis {
         var entries: [UsageEntry] = []
+        var workspaces: [String: String] = [:]
+        let derivedData = home.standardizedFileURL.path + derivedDataSuffix
         var appLocations: [String: [UsageEntry.Location]] = [:]
         let byID = Dictionary(applications.map { ($0.bundleID, $0) }, uniquingKeysWith: { a, _ in a })
         let byPath = Dictionary(applications.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
@@ -41,6 +64,17 @@ struct UsageAnalysisService {
         func directories(_ item: DiskItem) {
             if item.isDirectory {
                 let path = item.path.standardizedFileURL.path
+                if path == derivedData {
+                    let root = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+                    if root >= 0 {
+                        defer { close(root) }
+                        for child in item.children ?? [] where child.isDirectory {
+                            if Task.isCancelled { break }
+                            let childPath = child.path.standardizedFileURL.path
+                            workspaces[childPath] = workspacePath(in: child.path.lastPathComponent, relativeTo: root)
+                        }
+                    }
+                }
                 entries.append(UsageEntry(id: "directory:" + path, name: item.name, kind: .directory,
                                           size: item.size, locations: [.init(path: path, size: item.size, reason: "目录汇总")]))
             }
@@ -59,7 +93,8 @@ struct UsageAnalysisService {
                                       size: locations.reduce(0) { $0 + $1.size }, locations: locations.sorted { $0.path < $1.path }))
         }
         return UsageAnalysis(version: version, volumeID: volumeID, scope: scope.sorted(), metric: metric,
-                             startedAt: startedAt, entries: entries.sorted { $0.id < $1.id })
+                             startedAt: startedAt, entries: entries.sorted { $0.id < $1.id },
+                             derivedDataWorkspaces: workspaces)
     }
 
     static func discoverApplications(in items: [DiskItem]) -> [InstalledApplication] {

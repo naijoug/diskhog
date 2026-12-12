@@ -220,6 +220,7 @@ struct UsageDetailView: View {
     let report: SpaceInsightsReport
     let onRevealInTree: (String) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var showProjects = true
 
     private var dailyChangeText: String {
         guard let daily = report.dailyChange(for: culprit) else { return "—" }
@@ -233,6 +234,7 @@ struct UsageDetailView: View {
     var body: some View {
         let points = report.historyPoints(for: culprit)
         let delta = culprit.delta
+        let showingProjects = showProjects && !culprit.derivedDataProjects.isEmpty
 
         VStack(alignment: .leading, spacing: 18) {
             // Header
@@ -285,6 +287,7 @@ struct UsageDetailView: View {
 
                 Spacer()
 
+                GrowthWatchButton(target: .owner(culprit.id), name: culprit.name)
                 Button("完成") {
                     dismiss()
                 }
@@ -332,17 +335,32 @@ struct UsageDetailView: View {
 
             // Locations
             HStack {
-                Text("关联目录")
-                    .font(.headline)
+                if culprit.derivedDataProjects.isEmpty {
+                    Text("关联目录")
+                        .font(.headline)
+                } else {
+                    Picker("查看明细", selection: $showProjects) {
+                        Text("DerivedData 项目").tag(true)
+                        Text("关联目录").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
                 Spacer()
-                Text("按本周期变化幅度排序")
+                Text(showingProjects ? "仅含 DerivedData，已计入 Xcode 总量" : "按本周期变化幅度排序")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(culprit.locations) { location in
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    if showingProjects {
+                        ForEach(culprit.derivedDataProjects) { project in
+                            DerivedDataProjectRow(project: project, onRevealInTree: onRevealInTree)
+                        }
+                    }
+                    ForEach(showingProjects ? [] : culprit.locations) { location in
                         let locDelta = location.delta
                         let revealPath = FileManager.default.fileExists(atPath: location.hotspotPath) ? location.hotspotPath : location.path
                         HStack(spacing: 12) {
@@ -429,7 +447,7 @@ struct UsageDetailView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                Text("基于路径与包标识静态归类")
+                Text(showingProjects ? "按扫描时记录的工作区路径归类，— 表示缺少可比的项目记录" : "基于路径与包标识静态归类")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 GrowthInfoHint(text: "关联目录基于路径与包标识静态归类，不监控实时文件写入。清理前请先在 Finder 中核对目录内容。")
@@ -440,5 +458,47 @@ struct UsageDetailView: View {
         .frame(width: 720, height: 590)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("growthDetail")
+    }
+}
+
+private struct DerivedDataProjectRow: View {
+    let project: DerivedDataProject
+    let onRevealInTree: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(project.name)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Text("当前 \(growthBytes(project.currentSize))")
+                Text("周期变化 \(project.delta.map(growthDelta) ?? "—")")
+                    .foregroundStyle((project.delta ?? 0) > 0 ? Color.orange : ((project.delta ?? 0) < 0 ? Color.green : Color.secondary))
+            }
+            .monospacedDigit()
+            if let workspace = project.workspacePath {
+                Text("项目路径：\(workspace)")
+                    .textSelection(.enabled)
+            }
+            ForEach(project.sources) { source in
+                HStack {
+                    Text(source.path)
+                        .font(.system(size: 11.5, design: .monospaced))
+                        .textSelection(.enabled)
+                    Spacer()
+                    if source.isDirectFiles { Text("仅直属文件") }
+                    if source.isRemoved { Text("仅基准记录") }
+                    Button("定位") { onRevealInTree(source.path) }
+                        .buttonStyle(.borderless)
+                        .help("在目录树中定位构建数据")
+                }
+            }
+            .foregroundStyle(.secondary)
+            .font(.caption)
+        }
+        .padding(12)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }

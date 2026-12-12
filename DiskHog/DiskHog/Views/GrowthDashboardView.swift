@@ -192,6 +192,8 @@ struct GrowthWorkspace: View {
 
                 Spacer(minLength: 8)
 
+                GrowthAlertInbox(alerts: recording.growthAlerts)
+
                 // Right Scan Action
                 HStack(spacing: 8) {
                     if recording.isScanning {
@@ -254,6 +256,7 @@ struct GrowthWorkspace: View {
                     )
                 }
             }
+            .environmentObject(recording.growthAlerts)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             Divider()
@@ -583,6 +586,8 @@ struct MenuRecordingSummary: View {
                 )
             }
 
+            MenuGrowthAlerts(alerts: recording.growthAlerts)
+
             // Primary CTA Button
             Button {
                 openAnalysisWindow()
@@ -663,6 +668,10 @@ enum GrowthSampleData {
     }
 
     @MainActor static func seed(_ storage: any SnapshotStoring) {
+        if ProcessInfo.processInfo.arguments.contains("--ui-testing-growth-projects") {
+            seedProjectHistory(storage)
+            return
+        }
         for day in [-2, -1, 0] {
             let date = Calendar.current.date(byAdding: .day, value: day, to: Date())!
             let size = Int64(5 + day) * 1_000_000_000
@@ -682,6 +691,32 @@ enum GrowthSampleData {
             let analysis = UsageAnalysis(version: 1, volumeID: "demo", scope: ["/Users/demo", "/Applications", "/Library"],
                                          metric: "logical-bytes-v1-depth5", startedAt: date, entries: entries)
             try? storage.saveSnapshot(DiskSnapshot(date: date, totalSize: 512_000_000_000, availableSize: 180_000_000_000 - size - cacheSize,
+                                                   topItems: [], source: .automatic, analysis: analysis))
+        }
+    }
+
+    @MainActor private static func seedProjectHistory(_ storage: any SnapshotStoring) {
+        let home = "/Users/demo"
+        let xcode = home + "/Library/Developer/Xcode"
+        let root = xcode + "/DerivedData"
+        let projects = [root + "/Demo-abc": home + "/Demo.xcodeproj",
+                        root + "/Client-xyz": home + "/Client.xcworkspace"]
+        let now = Date()
+        for day in 0...10 {
+            let date = now.addingTimeInterval(Double(day - 10) * 86_400)
+            let bytes = Int64(day + 1) * 1_000_000_000
+            let sizes = [xcode: bytes + 3_000_000_000, root: bytes + 3_000_000_000,
+                         root + "/Demo-abc": bytes, root + "/Client-xyz": 2_000_000_000,
+                         root + "/Caches": 1_000_000_000]
+            let entries = sizes.map { path, size in
+                UsageEntry(id: "directory:" + path, name: URL(fileURLWithPath: path).lastPathComponent,
+                           kind: .directory, size: size, locations: [.init(path: path, size: size, reason: "目录汇总")])
+            }.sorted { $0.id < $1.id }
+            let analysis = UsageAnalysis(version: 1, volumeID: "demo", scope: [home],
+                                         metric: "allocated-bytes-v3-depth5-same-device", startedAt: date,
+                                         entries: entries, derivedDataWorkspaces: projects)
+            try? storage.saveSnapshot(DiskSnapshot(date: date, totalSize: 512_000_000_000,
+                                                   availableSize: 36_000_000_000 - bytes,
                                                    topItems: [], source: .automatic, analysis: analysis))
         }
     }

@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 import AppKit
+import UniformTypeIdentifiers
 
 struct GrowthOverview: View {
     @ObservedObject var recording: SnapshotScheduler
@@ -244,6 +245,8 @@ struct GrowthOverview: View {
                         }
                         .accessibilityIdentifier("growthTrendChart")
 
+                        CapacityForecastView(history: recording.history, current: report.current)
+
                         // 4-Category Composition Bar
                         categoryCompositionBar(report)
 
@@ -359,6 +362,11 @@ struct GrowthOverview: View {
                                     tooltip: "按应用名、工具名或关联目录路径过滤"
                                 )
                                 .frame(minWidth: 160, maxWidth: 260)
+
+                                GrowthExportButton {
+                                    GrowthCSV.data(report: report, rows: filteredRows)
+                                }
+                                .disabled(filteredRows.isEmpty || insights.isComputing)
                             }
                             .onChange(of: changeFilter) { newFilter in
                                 columnSort = .usage(.recommended(for: newFilter, hasBaseline: report.baseline != nil))
@@ -740,6 +748,60 @@ struct GrowthOverview: View {
                 }
                 Spacer(minLength: 0)
             }
+        }
+    }
+}
+
+private struct GrowthExportButton: View {
+    let makeCSV: () -> Data
+    @State private var document: CSVDocument?
+    @State private var isExporting = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        Button {
+            // Freeze the comparison before showing the save panel.
+            document = CSVDocument(data: makeCSV())
+            isExporting = true
+        } label: {
+            Label("导出 CSV", systemImage: "square.and.arrow.up")
+        }
+        .controlSize(.small)
+        .help("按当前排序导出全部匹配项，包含采集时间、扫描范围和计量口径")
+        .accessibilityIdentifier("growthExportCSV")
+        .fileExporter(isPresented: $isExporting, document: document, contentType: .commaSeparatedText,
+                      defaultFilename: "DiskHog-空间排行") { result in
+            if case .failure(let error) = result {
+                errorMessage = error.localizedDescription
+            }
+        }
+        .alert("无法导出 CSV", isPresented: Binding(
+            get: { errorMessage != nil },
+            set: { if !$0 { errorMessage = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    private struct CSVDocument: FileDocument {
+        static var readableContentTypes: [UTType] { [.commaSeparatedText] }
+        let data: Data
+
+        init(data: Data) {
+            self.data = data
+        }
+
+        init(configuration: ReadConfiguration) throws {
+            guard let contents = configuration.file.regularFileContents else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            data = contents
+        }
+
+        func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+            FileWrapper(regularFileWithContents: data)
         }
     }
 }
