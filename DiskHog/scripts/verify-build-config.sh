@@ -101,6 +101,7 @@ check_setting "CLANG_COVERAGE_MAPPING" "NO"
 check_setting "STRIP_SWIFT_SYMBOLS" "YES"
 check_setting "ONLY_ACTIVE_ARCH" "NO"
 check_setting "VALIDATE_PRODUCT" "YES"
+check_setting "INFOPLIST_PREPROCESS" "YES"
 
 echo ""
 echo "📋 Code Signing Settings:"

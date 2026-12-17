@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Record/verify candidate integrity and upload a draft to the personal release repo."""
+from datetime import datetime
 import hashlib
 import json
 import os
@@ -25,10 +26,25 @@ def sha256(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest() if hasattr(hashlib, 'file_digest') else hashlib.sha256(stream.read()).hexdigest()
 
 
+def valid_build(version, build):
+    if not isinstance(build, str):
+        return False
+    parts = tuple(int(part) for part in version.split('.'))
+    if parts < (1, 3, 0):
+        return bool(re.fullmatch(r'[1-9]\d*', build))
+    if not re.fullmatch(r'[1-9]\d{9}', build):
+        return False
+    try:
+        datetime.strptime(build, '%y%m%d%H%M')
+        return True
+    except ValueError:
+        return False
+
+
 def verify(folder):
     metadata = json.loads((folder / 'release-metadata.json').read_text())
     version, build = metadata['version'], metadata['build']
-    if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not re.fullmatch(r'[1-9]\d*', build):
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version) or not valid_build(version, build):
         raise ValueError('Invalid version/build')
     if metadata['repository'] != REPOSITORY:
         raise ValueError('Unexpected release owner/repository')

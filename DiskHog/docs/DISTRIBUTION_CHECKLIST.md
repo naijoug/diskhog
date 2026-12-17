@@ -21,7 +21,7 @@ Use this checklist before distributing DiskHog to ensure quality and compliance.
 
 ### Version Information
 - [ ] App target `MARKETING_VERSION` updated for Debug and Release and verified in the built Info.plist (`CFBundleShortVersionString`)
-- [ ] App target `CURRENT_PROJECT_VERSION` increased for both configurations and verified in the built Info.plist (`CFBundleVersion`)
+- [ ] Built Info.plist `CFBundleVersion` is a valid 10-digit build timestamp (`YYMMDDHHmm`) exceeding all published stable builds
 - [ ] Version number updated in DMG filename
 - [ ] Release notes prepared
 - [ ] CHANGELOG updated

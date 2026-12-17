@@ -491,6 +491,35 @@ final class DiskScanServiceTests: XCTestCase {
         XCTAssertEqual(report.item.size, 32)
         XCTAssertEqual(report.item.children?.map(\.name), ["kept.bin"])
     }
+
+    func testScanReport_IgnoresProvablyEmptyOwnerModeDeniedDirectoryAtEveryDepth() async throws {
+        let emptyDenied = testDirectory.appendingPathComponent("nested/empty-sandbox-cache", isDirectory: true)
+        try FileManager.default.createDirectory(at: emptyDenied, withIntermediateDirectories: true)
+        try Data(repeating: 0, count: 50).write(to: testDirectory.appendingPathComponent("visible"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: emptyDenied.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: emptyDenied.path) }
+
+        XCTAssertEqual(DiskScanService.directoryEntryCount(at: emptyDenied.path), 0)
+        XCTAssertTrue(DiskScanService.isExpectedUnreadableEmptyOwnerDirectory(emptyDenied.path))
+
+        for depth in [0, 1, 5] {
+            let report = try await sut.scanDirectoryWithReport(at: testDirectory, maxDepth: depth, useCache: false)
+            XCTAssertTrue(report.isComplete, "Empty 0000 owner directory should not fail capture at depth \(depth)")
+            XCTAssertEqual(report.item.size, 50)
+            XCTAssertTrue(report.skippedPaths.isEmpty)
+        }
+
+        let productionReport = try await sut.scanDirectoryWithReport(
+            at: testDirectory,
+            maxDepth: 5,
+            hotspotMaxDepth: 8,
+            hotspotMinSize: 20 * 1024 * 1024,
+            includeFiles: false,
+            useCache: false
+        )
+        XCTAssertTrue(productionReport.isComplete)
+        XCTAssertEqual(productionReport.item.size, 50)
+    }
 }
 
 private final class DataVaultSimulatingFileManager: FileManager {

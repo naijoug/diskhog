@@ -268,7 +268,7 @@ struct GrowthOverview: View {
                                 .foregroundStyle(.secondary)
                                 .help(report.current.source == .manual ? "当前显示最新一次手动扫描；每日趋势仍以自动基准为准。" : "当前显示每日自动采集的基准快照。")
                             Spacer()
-                            Text("采集于 \(report.current.date.formatted(date: .abbreviated, time: .shortened))")
+                            Text("采集于 \(growthTimestamp(report.current.date))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -294,7 +294,7 @@ struct GrowthOverview: View {
                             }()
                             let rankTooltip: String = {
                                 if let baseline = report.baseline {
-                                    return "对比 \(baseline.date.formatted(date: .abbreviated, time: .shortened)) → \(report.current.date.formatted(date: .abbreviated, time: .shortened))。已自动合并应用多处关联目录并折叠单链父目录，各条目互斥无重复叠加。"
+                                    return "对比 \(growthTimestamp(baseline.date)) → \(growthTimestamp(report.current.date))。已自动合并应用多处关联目录并折叠单链父目录，各条目互斥无重复叠加。"
                                 }
                                 return "已自动合并应用多处关联目录并折叠单链父目录，各条目互斥无重复叠加。"
                             }()
@@ -833,7 +833,7 @@ private struct ScanFailureDetails: View {
         ScanDisclosure(title: "查看本次扫描明细", expanded: $expanded) {
             VStack(alignment: .leading, spacing: 8) {
                 let source = diagnostics.source == .manual ? "手动扫描" : "自动记录"
-                Text("\(source) · \(diagnostics.startedAt.formatted(date: .abbreviated, time: .standard)) · \(diagnostics.phase.rawValue)")
+                Text("\(source) · \(growthTimestamp(diagnostics.startedAt, includeSeconds: true)) · \(diagnostics.phase.rawValue)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 ForEach(diagnostics.roots.indices, id: \.self) { index in

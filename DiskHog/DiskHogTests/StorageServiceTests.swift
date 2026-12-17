@@ -760,7 +760,7 @@ extension StorageServiceTests {
             _ = try await task.value
             XCTFail("Capture should propagate cancellation from its callback")
         } catch is CancellationError {}
-        XCTAssertEqual(frozenPaths, [capture.home.path, "/Applications"])
+        XCTAssertEqual(frozenPaths, ["/Applications", capture.home.path])
         XCTAssertTrue(scanner.scannedURLs.isEmpty)
     }
 

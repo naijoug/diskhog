@@ -19,8 +19,29 @@ cd "$PROJECT_ROOT"
 APP_NAME="DiskHog"
 APP_PATH="./build/Build/Products/Release/${APP_NAME}.app"
 SIGNING_IDENTITY="${DEVELOPER_ID_APPLICATION:-}"
+BUILD_NUMBER="${BUILD_NUMBER:-$(date +%y%m%d%H%M)}"
+
+if ! python3 - "$BUILD_NUMBER" <<'PY'
+from datetime import datetime
+import re
+import sys
+
+value = sys.argv[1]
+if not re.fullmatch(r'[1-9][0-9]{9}', value):
+    sys.exit(1)
+try:
+    datetime.strptime(value, '%y%m%d%H%M')
+except ValueError:
+    sys.exit(1)
+PY
+then
+    echo "❌ BUILD_NUMBER must be a valid 10-digit YYMMDDHHmm timestamp (got: $BUILD_NUMBER)"
+    exit 1
+fi
+export BUILD_NUMBER
 
 echo "🚀 Building DiskHog Release..."
+echo "🕒 Build number (CFBundleVersion): $BUILD_NUMBER"
 
 if [ -n "$SIGNING_IDENTITY" ]; then
     echo "🔐 Using Developer ID signing identity: $SIGNING_IDENTITY"
@@ -47,6 +68,8 @@ xcodebuild clean -project DiskHog.xcodeproj -scheme DiskHog -configuration Relea
 	    ENABLE_CODE_COVERAGE=NO
 	    CLANG_COVERAGE_MAPPING=NO
 	    CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO
+	    BUILD_NUMBER="$BUILD_NUMBER"
+	    CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
 	)
 
 if [ "$SIGNING_IDENTITY" = "-" ]; then
@@ -70,6 +93,13 @@ fi
 # Build the application.
 echo "🔨 Building application..."
 xcodebuild build "${BUILD_ARGS[@]}"
+
+ACTUAL_BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP_PATH/Contents/Info.plist")"
+if [ "$ACTUAL_BUILD" != "$BUILD_NUMBER" ]; then
+    echo "❌ Expected CFBundleVersion '$BUILD_NUMBER', found '$ACTUAL_BUILD'"
+    exit 1
+fi
+echo "✅ Verified CFBundleVersion = $ACTUAL_BUILD"
 
 if [ "$SIGNING_IDENTITY" != "-" ]; then
     "$SCRIPT_DIR/sign-sparkle.sh" "$APP_PATH"

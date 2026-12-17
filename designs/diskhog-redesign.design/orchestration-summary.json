@@ -1,7 +1,7 @@
 {
   "project": {
     "name": "DiskHog 全新 UI",
-    "path": "/Users/guojian/Workspace/naijoug/diskhog/diskhog-redesign.design",
+    "path": "<repo>/diskhog-redesign.design",
     "operation": "create",
     "deviceType": "desktop",
     "language": "zh-CN",
@@ -98,7 +98,7 @@
     "libraryIdentity": {
       "name": null, "id": null, "version": null, "scope": null, "path": null, "versionSource": null
     },
-    "cssFilePath": "/Users/guojian/Workspace/naijoug/diskhog/diskhog-redesign.design/colors_and_type.css",
+    "cssFilePath": "<repo>/diskhog-redesign.design/colors_and_type.css",
     "brandPrefix": "dh",
     "themeMode": "dark",
     "designDecisionSummary": "深色专业工具风；单一青色主色；slate 中性面；占用横向条形 + SVG 折线/环形图为视觉核心；圆角克制 8-14px；保留全部中文文案与菜单栏弹窗形态。",

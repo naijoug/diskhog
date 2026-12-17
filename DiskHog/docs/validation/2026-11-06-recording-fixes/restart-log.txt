@@ -1,4 +1,4 @@
-[07:50:29] [INFO] StorageService 初始化成功: /Users/guojian/Library/Application Support/DiskHog
+[07:50:29] [INFO] StorageService 初始化成功: /Users/demo/Library/Application Support/DiskHog
 [07:50:29] [INFO] 快照调度器已启动
 [07:50:29] [INFO] 加载快照
 [07:50:29] [INFO] 找到 6 个快照文件

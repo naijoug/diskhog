@@ -41,7 +41,7 @@ class SnapshotScheduler: ObservableObject {
         defaults?.set(enabled, forKey: "includeSharedLibrary")
         setError(nil)
         clearRetryBackoff()
-        status = "扫描范围已更新，请点击“重新扫描目录”"
+        status = "扫描范围已更新，请点击“扫描”"
     }
 
     func setIncludesUserCaches(_ enabled: Bool) {
@@ -51,7 +51,7 @@ class SnapshotScheduler: ObservableObject {
         defaults?.set(enabled, forKey: "includeUserDarwinCaches")
         setError(nil)
         clearRetryBackoff()
-        status = "扫描范围已更新，请点击“重新扫描目录”"
+        status = "扫描范围已更新，请点击“扫描”"
     }
     let growthAlerts: GrowthAlerts
     let settings: RecordingSettings
@@ -60,11 +60,52 @@ class SnapshotScheduler: ObservableObject {
     private let observesActivity: Bool
     private let now: () -> Date
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
+    private static let failureBackoffSchedule: [(delay: TimeInterval, label: String)] = [
+        (15 * 60, "15 分钟后重试"),
+        (60 * 60, "1 小时后重试"),
+        (4 * 60 * 60, "4 小时后重试")
+    ]
     private var retryAfter: Date?
     private var retryAfterDay: Date?
+    private var consecutiveFailuresToday = 0
+    private var retryExhaustedToday = false
     private var sessionActive = true
     private var sleepStartedAt: Date?
     private var manualTask = false
+
+    var menuStatusTooltip: String {
+        (!automaticEnabled && !isScanning) ? "自动记录已暂停" : status
+    }
+
+    var compactMenuStatus: String {
+        if isScanning {
+            if status == "正在读取磁盘容量" { return "读取容量…" }
+            if status == "正在分析磁盘用量" { return "正在分析…" }
+            if status == "正在保存记录" { return "正在保存…" }
+            return "正在扫描…"
+        }
+        if let errorMessage {
+            if status.hasPrefix("扫描已取消") { return "扫描已取消" }
+            if errorMessage.hasPrefix("记录已保存，但旧记录清理失败") { return "清理失败" }
+            return "记录未完成"
+        }
+        if !automaticEnabled {
+            return "已暂停"
+        }
+        if status == "需要完全磁盘访问权限" { return "需磁盘权限" }
+        if status.hasPrefix("手动扫描已更新") { return "手动已更新" }
+        if status.hasPrefix("扫描范围已更新") { return "范围已更新" }
+        if status.hasPrefix("已跨日") { return "等待今日记录" }
+        return status
+    }
+
+    var menuErrorGuidance: String {
+        let prefix = "未完成记录 · "
+        if automaticEnabled, status.hasPrefix(prefix) {
+            return "打开空间分析查看原因 · " + String(status.dropFirst(prefix.count))
+        }
+        return "打开空间分析查看详细原因"
+    }
 
     var latestSnapshot: DiskSnapshot? { history.first { $0.date <= now() } }
 
@@ -119,18 +160,39 @@ class SnapshotScheduler: ObservableObject {
     func scanNow() { requestScan(manual: true) }
     func cancelScan() {
         snapshotTask?.cancel()
-        setRetryBackoff()
+        setCancelBackoff()
     }
 
-    private func setRetryBackoff() {
+    private func setCancelBackoff() {
         let current = now()
         retryAfter = current.addingTimeInterval(15 * 60)
         retryAfterDay = current
     }
 
+    private func recordFailureBackoff() -> String {
+        let current = now()
+        if let retryAfterDay, !Calendar.current.isDate(retryAfterDay, inSameDayAs: current) {
+            consecutiveFailuresToday = 0
+            retryExhaustedToday = false
+        }
+        consecutiveFailuresToday += 1
+        retryAfterDay = current
+        if consecutiveFailuresToday <= Self.failureBackoffSchedule.count {
+            let step = Self.failureBackoffSchedule[consecutiveFailuresToday - 1]
+            retryAfter = current.addingTimeInterval(step.delay)
+            retryExhaustedToday = false
+            return "未完成记录 · \(step.label)"
+        }
+        retryAfter = nil
+        retryExhaustedToday = true
+        return "未完成记录 · 今日暂停自动重试"
+    }
+
     private func clearRetryBackoff() {
         retryAfter = nil
         retryAfterDay = nil
+        consecutiveFailuresToday = 0
+        retryExhaustedToday = false
     }
 
     /// Activity-driven entry point, also used by deterministic scheduler tests.
@@ -295,6 +357,7 @@ class SnapshotScheduler: ObservableObject {
         if let retryAfterDay, !Calendar.current.isDate(retryAfterDay, inSameDayAs: current) {
             clearRetryBackoff()
         }
+        guard !retryExhaustedToday else { return }
         guard retryAfter.map({ current >= $0 }) ?? true else { return }
         requestScan(manual: false)
     }
@@ -455,8 +518,7 @@ class SnapshotScheduler: ObservableObject {
             } else {
                 setError(error.localizedDescription)
             }
-            status = "未完成记录 · 15 分钟后重试"
-            setRetryBackoff()
+            status = recordFailureBackoff()
             Logger.shared.error("创建每日快照失败: \(error.localizedDescription)")
         }
     }

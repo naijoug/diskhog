@@ -1,10 +1,19 @@
 import SwiftUI
 import AppKit
 
+private let growthChineseLocale = Locale(identifier: "zh_CN")
+
+func growthTimestamp(_ date: Date, includeSeconds: Bool = false) -> String {
+    date.formatted(
+        Date.FormatStyle(date: .abbreviated, time: includeSeconds ? .standard : .shortened)
+            .locale(growthChineseLocale)
+    )
+}
+
 extension VolumeCapacityMonitor {
     var updateDescription: String {
         guard let latest else { return readFailed ? "容量读取失败" : "读取容量中…" }
-        let time = latest.measuredAt.formatted(date: .abbreviated, time: .shortened)
+        let time = growthTimestamp(latest.measuredAt)
         return readFailed ? "刷新失败 · \(time)" : "更新于 \(time)"
     }
 }
@@ -100,7 +109,7 @@ struct ComparisonWindowToolbar: View {
 
     private var customTooltip: String {
         if case .custom = window, let baseline {
-            return "当前自选对比基准：\(baseline.date.formatted(date: .abbreviated, time: .shortened))（点击可切换其他历史日期）"
+            return "当前自选对比基准：\(growthTimestamp(baseline.date))（点击可切换其他历史日期）"
         }
         return "自选任意历史采集日期作为对比基准"
     }
@@ -140,7 +149,7 @@ struct ComparisonWindowToolbar: View {
                         Button {
                             window = .custom(snap.id)
                         } label: {
-                            let label = snap.date.formatted(date: .abbreviated, time: .shortened)
+                            let label = growthTimestamp(snap.date)
                             if baseline?.id == snap.id, case .custom = window {
                                 Label(label, systemImage: "checkmark")
                             } else {

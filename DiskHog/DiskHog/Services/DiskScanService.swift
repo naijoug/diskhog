@@ -611,6 +611,9 @@ class DiskScanService: ObservableObject, DiskScanning {
         if isExpectedUnreadableSystemOrOtherUserPath(path, currentUID: currentUID, currentGroups: currentGroups) {
             return true
         }
+        if isExpectedUnreadableEmptyOwnerDirectory(path, currentUID: currentUID) {
+            return true
+        }
         guard let posix = error.flatMap(underlyingPOSIXCode(from:)) else {
             return false
         }
@@ -627,6 +630,55 @@ class DiskScanService: ObservableObject, DiskScanning {
             }
         }
         return false
+    }
+
+    nonisolated static func directoryEntryCount(at path: String) -> UInt32? {
+        var alist = attrlist(
+            bitmapcount: UInt16(ATTR_BIT_MAP_COUNT),
+            reserved: 0,
+            commonattr: attrgroup_t(ATTR_CMN_RETURNED_ATTRS),
+            volattr: 0,
+            dirattr: attrgroup_t(ATTR_DIR_ENTRYCOUNT),
+            fileattr: 0,
+            forkattr: 0
+        )
+        struct DirEntryCountBuffer {
+            var length: UInt32 = 0
+            var returned = attribute_set_t()
+            var count: UInt32 = 0
+        }
+        var buffer = DirEntryCountBuffer()
+        let rc = path.withCString {
+            Darwin.getattrlist($0, &alist, &buffer, MemoryLayout<DirEntryCountBuffer>.size, UInt32(FSOPT_NOFOLLOW))
+        }
+        guard rc == 0,
+              Int(buffer.length) >= MemoryLayout<DirEntryCountBuffer>.size,
+              (buffer.returned.dirattr & attrgroup_t(ATTR_DIR_ENTRYCOUNT)) != 0 else {
+            return nil
+        }
+        return buffer.count
+    }
+
+    /// Identifies empty current-user directories whose own owner mode bits deny read/search
+    /// (for example, `0000` sandbox cache placeholders created by Chromium/Electron helpers).
+    /// Only directories provably containing 0 entries are ignored; non-empty unreadable
+    /// directories remain partial-scan failures.
+    nonisolated static func isExpectedUnreadableEmptyOwnerDirectory(
+        _ path: String,
+        currentUID: uid_t = Darwin.geteuid()
+    ) -> Bool {
+        guard currentUID != 0 else { return false }
+        var metadata = stat()
+        guard path.withCString({ Darwin.lstat($0, &metadata) }) == 0,
+              metadata.st_uid == currentUID,
+              (metadata.st_mode & mode_t(S_IFMT)) == mode_t(S_IFDIR) else {
+            return false
+        }
+        let requiredOwner = mode_t(S_IRUSR | S_IXUSR)
+        guard (metadata.st_mode & requiredOwner) != requiredOwner else {
+            return false
+        }
+        return directoryEntryCount(at: path) == 0
     }
 
     nonisolated static func currentProcessGroups() -> Set<gid_t> {

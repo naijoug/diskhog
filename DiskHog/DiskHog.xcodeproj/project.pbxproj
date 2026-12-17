@@ -288,6 +288,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = A0999995000000000000001 /* Build configuration list for PBXNativeTarget "DiskHog" */;
 			buildPhases = (
+				B26121600000000000000001 /* Generate Build Timestamp */,
 				A0999994000000000000001 /* Sources */,
 				A0999999000000000000001 /* Frameworks */,
 				A0999993000000000000001 /* Resources */,
@@ -428,6 +429,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		B26121600000000000000001 /* Generate Build Timestamp */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Generate Build Timestamp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/BuildTimestamp.h",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "STAMP=\"${BUILD_NUMBER:-$(date +%y%m%d%H%M)}\"\ncase \"$STAMP\" in\n    [1-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;;\n    *) echo \"error: Invalid YYMMDDHHmm build number: $STAMP\" >&2; exit 1 ;;\nesac\nprintf '#define DISKHOG_BUILD_TIMESTAMP %s\\n' \"$STAMP\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A0999994000000000000001 /* Sources */ = {
@@ -658,6 +682,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = DiskHog/Info.plist;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional -Wno-invalid-pp-token";
+				INFOPLIST_PREFIX_HEADER = "$(DERIVED_FILE_DIR)/BuildTimestamp.h";
+				INFOPLIST_PREPROCESS = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -689,6 +716,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = DiskHog/Info.plist;
+				INFOPLIST_OTHER_PREPROCESSOR_FLAGS = "-traditional -Wno-invalid-pp-token";
+				INFOPLIST_PREFIX_HEADER = "$(DERIVED_FILE_DIR)/BuildTimestamp.h";
+				INFOPLIST_PREPROCESS = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				LD_RUNPATH_SEARCH_PATHS = (

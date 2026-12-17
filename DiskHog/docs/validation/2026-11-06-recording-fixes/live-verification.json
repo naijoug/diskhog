@@ -10,7 +10,7 @@
   "metric": "allocated-bytes-v3-depth5-same-device",
   "scope": [
     "/Applications",
-    "/Users/guojian"
+    "/Users/demo"
   ],
   "analysisEntryCount": 91031,
   "snapshotBytes": 39263188,

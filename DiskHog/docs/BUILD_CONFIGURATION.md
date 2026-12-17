@@ -91,7 +91,7 @@ Runs verification, Release build, app startup smoke test, DMG packaging, and opt
 
 For the configured DiskHog/Loom Keychain workflow and signed automatic updates, use `./DiskHog/scripts/release.sh` (or `--draft` to upload a verified candidate). See [Automatic Updates](./AUTO_UPDATES.md). This does not publish a stable Release. The generic credential setup below remains available for another explicitly authorized build machine.
 
-Version values come from app-target `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`, expanded into Info.plist. DMG names now use the actual built version, rather than a fixed `1.0`. The notarization helper accepts an explicit `.app` or `.dmg` path and preserves submission evidence. The all-in-one notarized build staples the app before packaging and then notarizes/staples the DMG.
+`CFBundleShortVersionString` comes from app-target `MARKETING_VERSION`, while `CFBundleVersion` is automatically stamped at build time as a 10-digit local timestamp `YYMMDDHHmm` (last two digits of year + month/day/hour/minute, e.g. `2612062321`; `build-release.sh` also accepts an explicit `BUILD_NUMBER` override). DMG names now use the actual built version, rather than a fixed `1.0`. The notarization helper accepts an explicit `.app` or `.dmg` path and preserves submission evidence. The all-in-one notarized build staples the app before packaging and then notarizes/staples the DMG.
 
 
 Use the distribution steps when preparing a signed, notarized release. `--yes` skips the script's continuation prompt; `--notarize` performs the Apple submission. A successful script run still needs the [clean-account checks](./DISTRIBUTION_CHECKLIST.md#clean-account-verification) before release readiness is recorded.

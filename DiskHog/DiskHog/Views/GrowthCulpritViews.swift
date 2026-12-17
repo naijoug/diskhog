@@ -286,7 +286,7 @@ struct UsageDetailView: View {
                     }
                     HStack(spacing: 8) {
                         if let baseline = report.baseline {
-                            Text("\(baseline.date.formatted(date: .abbreviated, time: .shortened)) → \(report.current.date.formatted(date: .abbreviated, time: .shortened))")
+                            Text("\(growthTimestamp(baseline.date)) → \(growthTimestamp(report.current.date))")
                                 .foregroundStyle(.secondary)
                                 .accessibilityIdentifier("growthDetailComparisonDates")
                         }

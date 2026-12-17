@@ -166,13 +166,17 @@ final class UsageCaptureService {
     var includesUserCaches: Bool
     var roots: [URL] {
         if let explicitRoots { return explicitRoots }
-        var result = [home, URL(fileURLWithPath: "/Applications")]
-        if includesSharedLibrary {
-            result.append(URL(fileURLWithPath: "/Library"))
-        }
+        // Scan smaller and opt-in roots before the large home directory so unrecoverable
+        // permission errors fail fast instead of discarding minutes of home-directory work.
+        var result: [URL] = []
         if includesUserCaches {
             result.append(contentsOf: Self.darwinUserCacheRoots())
         }
+        if includesSharedLibrary {
+            result.append(URL(fileURLWithPath: "/Library"))
+        }
+        result.append(URL(fileURLWithPath: "/Applications"))
+        result.append(home)
         return result
     }
     private let now: () -> Date

@@ -1332,4 +1332,121 @@ final class GrowthAnalysisTests: XCTestCase {
         XCTAssertEqual(docsEntry.size, 8192)
     }
 
+    @MainActor
+    func testDefaultCaptureOrdersSmallerRootsBeforeHomeWhilePreservingSortedScope() {
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let capture = UsageCaptureService(scanner: scanner)
+
+        XCTAssertEqual(capture.roots.map(\.path), ["/Applications", capture.home.path])
+
+        capture.includesSharedLibrary = true
+        XCTAssertEqual(capture.roots.map(\.path), ["/Library", "/Applications", capture.home.path])
+
+        capture.includesUserCaches = true
+        let cachePaths = UsageCaptureService.darwinUserCacheRoots().map(\.path)
+        XCTAssertEqual(capture.roots.map(\.path), cachePaths + ["/Library", "/Applications", capture.home.path])
+    }
+
+    @MainActor
+    func testAutomaticFailuresBackOffExponentiallyCapForTodayAndResetOnManualOrNewDay() async throws {
+        var currentDate = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3600)
+        let storage = InMemoryStorageService()
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let root = FileManager.default.temporaryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        scanner.scannedReports[root] = .success(DiskScanReport(item: item(root.path, size: 50), skippedPaths: [root.path + "/denied"]))
+
+        let capture = UsageCaptureService(scanner: scanner, home: root, roots: [root], now: { currentDate })
+        let scheduler = SnapshotScheduler(
+            storageService: storage,
+            scanService: scanner,
+            permissionManager: StorageServiceTests.MockPermissionManager(),
+            captureService: capture,
+            now: { currentDate }
+        )
+        defer { scheduler.stop() }
+
+        // Failure 1 -> 15m backoff
+        scheduler.start(createImmediately: true)
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 1)
+        XCTAssertEqual(scheduler.status, "未完成记录 · 15 分钟后重试")
+        XCTAssertEqual(scheduler.compactMenuStatus, "记录未完成")
+        XCTAssertEqual(scheduler.menuErrorGuidance, "打开空间分析查看原因 · 15 分钟后重试")
+
+        currentDate = currentDate.addingTimeInterval(14 * 60)
+        scheduler.checkNow()
+        XCTAssertNil(scheduler.snapshotTask)
+
+        // Failure 2 -> 1h backoff
+        currentDate = currentDate.addingTimeInterval(2 * 60)
+        scheduler.checkNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 2)
+        XCTAssertEqual(scheduler.status, "未完成记录 · 1 小时后重试")
+
+        currentDate = currentDate.addingTimeInterval(59 * 60)
+        scheduler.checkNow()
+        XCTAssertNil(scheduler.snapshotTask)
+
+        // Failure 3 -> 4h backoff
+        currentDate = currentDate.addingTimeInterval(2 * 60)
+        scheduler.checkNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 3)
+        XCTAssertEqual(scheduler.status, "未完成记录 · 4 小时后重试")
+
+        currentDate = currentDate.addingTimeInterval(3 * 3600 + 59 * 60)
+        scheduler.checkNow()
+        XCTAssertNil(scheduler.snapshotTask)
+
+        // Failure 4 -> automatic retries paused for rest of calendar day
+        currentDate = currentDate.addingTimeInterval(2 * 60)
+        scheduler.checkNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 4)
+        XCTAssertEqual(scheduler.status, "未完成记录 · 今日暂停自动重试")
+        XCTAssertEqual(scheduler.menuErrorGuidance, "打开空间分析查看原因 · 今日暂停自动重试")
+
+        currentDate = currentDate.addingTimeInterval(10 * 3600)
+        scheduler.checkNow()
+        XCTAssertNil(scheduler.snapshotTask, "Exhausted daily retries must not thrash in the background")
+
+        // Explicit manual scan still runs immediately while automatic retries are paused.
+        scheduler.scanNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 5)
+
+        // Day rollover clears the daily retry cap and records the new day's baseline.
+        scanner.scannedReports.removeAll()
+        scanner.scannedItems[root] = .success(item(root.path, size: 80))
+        currentDate = Calendar.current.date(byAdding: .day, value: 1, to: currentDate)!
+        scheduler.checkNow()
+        await scheduler.snapshotTask?.value
+        XCTAssertEqual(scanner.scanCalls, 6)
+        XCTAssertEqual(scheduler.status, "今日已记录")
+        XCTAssertNil(scheduler.errorMessage)
+        XCTAssertEqual(try storage.loadSnapshots().count, 1)
+    }
+
+    @MainActor
+    func testMenuCompactStatusAndChineseTimestampsAvoidTruncationAndLocaleMixing() {
+        let scanner = StorageServiceTests.MockDiskScanService()
+        let scheduler = SnapshotScheduler(storageService: InMemoryStorageService(), scanService: scanner)
+        XCTAssertEqual(scheduler.compactMenuStatus, "等待每日记录")
+
+        scheduler.setAutomaticEnabled(false)
+        XCTAssertEqual(scheduler.compactMenuStatus, "已暂停")
+        XCTAssertEqual(scheduler.menuStatusTooltip, "自动记录已暂停")
+
+        scheduler.setAutomaticEnabled(true)
+        scheduler.setIncludesUserCaches(true)
+        XCTAssertEqual(scheduler.status, "扫描范围已更新，请点击“扫描”")
+        XCTAssertEqual(scheduler.compactMenuStatus, "范围已更新")
+
+        let sampleDate = Date(timeIntervalSince1970: 1_765_800_000)
+        let formatted = growthTimestamp(sampleDate)
+        XCTAssertTrue(formatted.contains("年") && formatted.contains("月") && formatted.contains("日"))
+        XCTAssertFalse(formatted.contains(" at "))
+    }
+
 }

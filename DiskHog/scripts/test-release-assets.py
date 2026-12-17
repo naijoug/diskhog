@@ -88,6 +88,34 @@ class ReleaseAssetsTests(unittest.TestCase):
                 assets.draft(self.folder)
             write.assert_not_called()
 
+    def test_timestamp_build_required_for_1_3_and_later(self):
+        def make_candidate(build):
+            folder = Path(tempfile.mkdtemp())
+            self.addCleanup(lambda: [p.unlink() for p in folder.iterdir()] and folder.rmdir())
+            (folder / 'release-metadata.json').write_text(json.dumps({
+                'repository': 'naijoug/diskhog',
+                'version': '1.3.0',
+                'build': build,
+            }))
+            (folder / 'DiskHog-1.3.0.zip').write_bytes(b'zip-fixture')
+            (folder / 'DiskHog-1.3.0.dmg').write_bytes(b'dmg-fixture')
+            (folder / 'RELEASE_NOTES.md').write_text('Test notes')
+            (folder / 'appcast.xml').write_text(f'''<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><item>
+            <sparkle:version>{build}</sparkle:version><sparkle:shortVersionString>1.3.0</sparkle:shortVersionString>
+            <enclosure url="https://github.com/naijoug/diskhog/releases/download/v1.3.0/DiskHog-1.3.0.zip" length="11" sparkle:edSignature="fixture-signature"/>
+            </item></channel></rss>''')
+            files = sorted(p for p in folder.iterdir() if p.name != 'SHA256SUMS')
+            (folder / 'SHA256SUMS').write_text(''.join(f'{assets.sha256(p)}  {p.name}\n' for p in files))
+            return folder
+
+        valid_folder = make_candidate('2612062321')
+        metadata, _ = assets.verify(valid_folder)
+        self.assertEqual(metadata['build'], '2612062321')
+
+        for invalid_build in ('7', '2613992599', '0612062321'):
+            with self.assertRaisesRegex(ValueError, 'Invalid version/build'):
+                assets.verify(make_candidate(invalid_build))
+
 
 if __name__ == '__main__':
     unittest.main()

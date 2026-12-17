@@ -115,7 +115,7 @@ struct GrowthAlertInbox: View {
                                 }
                                 if let hit = watch.lastHit {
                                     Text("最近一次  \(growthDelta(hit.bytes))").foregroundStyle(.orange)
-                                    Text("\(hit.start.formatted(date: .abbreviated, time: .shortened)) → \(hit.end.formatted(date: .abbreviated, time: .shortened))")
+                                    Text("\(growthTimestamp(hit.start)) → \(growthTimestamp(hit.end))")
                                         .font(.caption)
                                 }
                             }

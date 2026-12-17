@@ -18,7 +18,7 @@ DiskHog 1.1.0 起使用固定版本 Sparkle 2.10.0，支持 macOS 13+。Swift Pa
 
 用户明确授权复用 Loom 的 Apple 签名/公证配置：
 
-- Developer ID Application 身份：`<Developer ID Team> (<TEAM_ID>)`，私钥仍在本机钥匙串。
+- Developer ID Application 身份：`<Developer ID Team> (<TEAM_ID>)`（由环境变量、`~/.config/naijoug/apple-release.env` 或本机钥匙串解析），私钥仍在本机钥匙串。
 - 公证 profile：`<NOTARY_PROFILE>`，与 Loom 共用；撤销或轮换凭据时需一起维护。
 - Sparkle 使用 **DiskHog 独立**的 EdDSA 密钥，钥匙串 account 为 `com.diskhog.DiskHog`，不复用 Tauri updater 密钥。
 - `Info.plist` 仅包含公开 EdDSA 公钥。私钥不在仓库、产物、日志或 GitHub 客户端配置中。
@@ -45,7 +45,7 @@ DMG 默认不调用 Finder 自动化；希望布置图标时可设置 `CONFIGURE
 
 ## 发布下一版
 
-1. 修改 app target Debug/Release 的 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`。前者必须为 `X.Y.Z`，后者为严格递增正整数。Info.plist 与 DMG/ZIP 文件名自动使用构建值。
+1. 修改 app target Debug/Release 的 `MARKETING_VERSION`（必须为 `X.Y.Z`）。`CFBundleVersion`（build 号）在构建时刻自动生成为 10 位本地时间戳 `YYMMDDHHmm`（年份取最后两位，如 `2612062321`），无需手动递增 `CURRENT_PROJECT_VERSION`；Info.plist 与 DMG/ZIP 文件名自动使用构建值。
 2. 添加 `DiskHog/docs/releases/<版本>.md`，运行相关测试。
 3. 执行 `./DiskHog/scripts/release.sh --draft`；或对已验证候选运行：
 

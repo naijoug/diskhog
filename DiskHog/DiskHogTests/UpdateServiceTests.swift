@@ -89,5 +89,13 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertEqual(info["SURequireSignedFeed"] as? Bool, true)
         XCTAssertEqual(info["SUAllowsAutomaticUpdates"] as? Bool, false)
         XCTAssertEqual(info["SUEnableSystemProfiling"] as? Bool, false)
+
+        let build = info["CFBundleVersion"] as? String ?? ""
+        XCTAssertEqual(build.count, 10, "CFBundleVersion should be a 10-digit YYMMDDHHmm timestamp (got: \(build))")
+        XCTAssertTrue(build.allSatisfy(\.isNumber) && build.first != "0")
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyMMddHHmm"
+        XCTAssertNotNil(formatter.date(from: build), "CFBundleVersion must parse as YYMMDDHHmm (got: \(build))")
     }
 }

@@ -553,6 +553,8 @@ struct MenuRecordingSummary: View {
 
                 Text("DiskHog · 空间变化")
                     .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
 
                 Spacer(minLength: 4)
 
@@ -566,7 +568,7 @@ struct MenuRecordingSummary: View {
                             .frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                     }
-                    Text(recording.status)
+                    Text(recording.compactMenuStatus)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -574,6 +576,7 @@ struct MenuRecordingSummary: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(Color.primary.opacity(0.06), in: Capsule())
+                .help(recording.menuStatusTooltip)
             }
 
             // Capacity Hero Card
@@ -631,7 +634,7 @@ struct MenuRecordingSummary: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let snapshot = recording.latestSnapshot {
-                    Text("上次目录扫描 \(snapshot.date.formatted(date: .abbreviated, time: .shortened))")
+                    Text("上次目录扫描 \(growthTimestamp(snapshot.date))")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -647,22 +650,31 @@ struct MenuRecordingSummary: View {
                     .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
             )
 
-            if recording.errorMessage != nil {
-                HStack(spacing: 6) {
+            if let errorMessage = recording.errorMessage {
+                HStack(alignment: .top, spacing: 7) {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.caption)
+                        .padding(.top, 2)
                         .accessibilityHidden(true)
-                    Text("记录未完成，请打开空间分析查看原因")
-                        .font(.caption)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(errorMessage)
+                            .font(.caption.weight(.medium))
+                            .lineLimit(2)
+                        Text(recording.menuErrorGuidance)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.orange.opacity(0.85))
+                            .lineLimit(1)
+                    }
                 }
                 .foregroundStyle(.orange)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 7)
+                .padding(.vertical, 8)
                 .background(
                     RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(Color.orange.opacity(0.12))
                 )
+                .help(errorMessage)
             }
 
             MenuGrowthAlerts(alerts: recording.growthAlerts)

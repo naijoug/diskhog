@@ -26,7 +26,19 @@ PLIST="$APP/Contents/Info.plist"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Stable releases require X.Y.Z'; exit 1; }
-[[ "$BUILD" =~ ^[1-9][0-9]*$ ]] || { echo 'Build must be a positive integer'; exit 1; }
+python3 - "$BUILD" <<'PY' || { echo 'Build must be a valid 10-digit YYMMDDHHmm timestamp'; exit 1; }
+from datetime import datetime
+import re
+import sys
+
+value = sys.argv[1]
+if not re.fullmatch(r'[1-9][0-9]{9}', value):
+    sys.exit(1)
+try:
+    datetime.strptime(value, '%y%m%d%H%M')
+except ValueError:
+    sys.exit(1)
+PY
 [ "$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$PLIST")" = "$EXPECTED_KEY" ] || exit 1
 [ "$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$PLIST")" = "$EXPECTED_FEED" ] || exit 1
 DMG="$PROJECT_ROOT/DiskHog-$VERSION.dmg"

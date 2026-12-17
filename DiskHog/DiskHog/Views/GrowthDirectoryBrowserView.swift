@@ -104,7 +104,7 @@ struct GrowthDirectoryBrowser: View {
                     }()
                     let headerTooltip: String = {
                         if let report, let baseline = report.baseline {
-                            return "目录变化树：对比 \(baseline.date.formatted(date: .abbreviated, time: .shortened)) → \(report.current.date.formatted(date: .abbreviated, time: .shortened))，逐层展开定位具体目录增量。"
+                            return "目录变化树：对比 \(growthTimestamp(baseline.date)) → \(growthTimestamp(report.current.date))，逐层展开定位具体目录增量。"
                         }
                         return "目录变化树：按目录层级展开查看占用分布与归属，支持一键定位增长热点。"
                     }()
