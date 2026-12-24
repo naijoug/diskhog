@@ -16,10 +16,10 @@ DiskHog 1.1.0 起使用固定版本 Sparkle 2.10.0，支持 macOS 13+。Swift Pa
 
 ## 账号与密钥
 
-用户明确授权复用 Loom 的 Apple 签名/公证配置：
+Apple 签名与公证配置通过仓库外私有配置文件（`$APPLE_RELEASE_CONFIG`、`~/.config/naijoug/apple-release.env` 或本地未跟踪的 `scripts/release-config.local.sh`）加载，私钥与凭据仅保存在本机钥匙串：
 
-- Developer ID Application 身份：`<Developer ID Team> (<TEAM_ID>)`（由环境变量、`~/.config/naijoug/apple-release.env` 或本机钥匙串解析），私钥仍在本机钥匙串。
-- 公证 profile：`<NOTARY_PROFILE>`，与 Loom 共用；撤销或轮换凭据时需一起维护。
+- Developer ID Application 身份：`<Developer ID Team> (<TEAM_ID>)`（由外部私有配置、环境变量或本机钥匙串解析），私钥仍在本机钥匙串。
+- 公证 profile：`<NOTARY_PROFILE>`（由外部私有配置或环境变量 `NOTARY_PROFILE` 提供），实际凭据保存在本机钥匙串。
 - Sparkle 使用 **DiskHog 独立**的 EdDSA 密钥，钥匙串 account 为 `com.diskhog.DiskHog`，不复用 Tauri updater 密钥。
 - `Info.plist` 仅包含公开 EdDSA 公钥。私钥不在仓库、产物、日志或 GitHub 客户端配置中。
 - 发布目标固定为个人公开仓库 `naijoug/diskhog`。该仓库同时托管源码和发布产物。推送到 `main` 的提交公开可见，Release 草稿需单独发布后才会提供给普通用户。

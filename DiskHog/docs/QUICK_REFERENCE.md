@@ -42,7 +42,7 @@ For a focused change, append a class to the selector, such as `-only-testing:Dis
 
 These are individual helpers and an all-in-one local packaging command; running the all-in-one command includes verification, build, smoke, and DMG creation. For signing, notarization, and credentials, follow the canonical [Release Process](./BUILD_CONFIGURATION.md#release-process).
 
-Signed candidate and optional GitHub draft (authorized Loom Keychain configuration):
+Signed candidate and optional GitHub draft (external private signing config + local Keychain):
 
 ```bash
 ./DiskHog/scripts/release.sh

@@ -29,7 +29,7 @@ manifest = {line.split('  ', 1)[1]: line.split('  ', 1)[0] for line in
             (root/'DiskHog/docs/validation/2026-10-21-updates/source-sha256.txt').read_text().splitlines() if '  ' in line}
 for path in ['Models/DiskItem.swift','Models/DiskSnapshot.swift','Models/DiskHogError.swift','Services/Logger.swift','Services/StorageService.swift']:
     name = 'DiskHog/DiskHog/' + path
-    data = subprocess.check_output(['git', '-C', str(root), 'show', '998917322825d4bca528ad804e2ff9404dcc423e:' + name])
+    data = subprocess.check_output(['git', '-C', str(root), 'show', '0131d4cad6d79111b279a8344f154d4931074cff:' + name])
     assert hashlib.sha256(data).hexdigest() == manifest[name], name
     (output/Path(path).name).write_bytes(data)
 PY

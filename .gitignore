@@ -6,3 +6,9 @@ DiskHog/DiskHog-*.dmg
 
 DiskHog/dist/
 DiskHog/scripts/__pycache__/
+DiskHog/scripts/release-config.local.sh
+*.p12
+*.cer
+*.p8
+*.mobileprovision
+*.signing.env

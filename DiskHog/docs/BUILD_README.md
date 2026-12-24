@@ -23,7 +23,7 @@ This will:
 ./DiskHog/scripts/release.sh --draft
 ```
 
-These commands reuse the explicitly authorized Loom Apple signing identity and `<NOTARY_PROFILE>` Keychain profile. They notarize/staple both the app and DMG and create a signed Sparkle update feed and ZIP under `DiskHog/dist/`; `--draft` uploads to the verified personal GitHub repository. No secrets are stored in source. See [Automatic Updates](./AUTO_UPDATES.md) for setup, versioning, and release acceptance.
+These commands load your Apple signing identity and notarization Keychain profile from external private config (`$APPLE_RELEASE_CONFIG`, `~/.config/naijoug/apple-release.env`, or process environment). They notarize/staple both the app and DMG and create a signed Sparkle update feed and ZIP under `DiskHog/dist/`; `--draft` uploads to the verified personal GitHub repository. No secrets are stored in source. See [Automatic Updates](./AUTO_UPDATES.md) for setup, versioning, and release acceptance.
 
 ## Individual Scripts
 
